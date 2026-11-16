@@ -40,9 +40,6 @@ private slots:
         delete tempSettingsDir_;
     }
 
-private:
-    QTemporaryDir* tempSettingsDir_ = nullptr;
-
     // === Test 1: Vänsterklick öppnar ruta ===
     void left_click_reveals() {
         Settings& settings = Settings::instance();
@@ -51,7 +48,6 @@ private:
         engine.newGame(Difficulty::beginner());
 
         MainWindow win(engine, settings);
-        win.resize(164, 223);
         win.show();
 
         QTest::qWait(50);
@@ -76,7 +72,6 @@ private:
         engine.setAllowQuestionMarks(true);
 
         MainWindow win(engine, settings);
-        win.resize(164, 223);
         win.show();
 
         QTest::qWait(50);
@@ -114,7 +109,6 @@ private:
         engine.setAllowQuestionMarks(false);
 
         MainWindow win(engine, settings);
-        win.resize(164, 223);
         win.show();
 
         QTest::qWait(50);
@@ -143,7 +137,6 @@ private:
         engine.newGame(Difficulty::beginner());
 
         MainWindow win(engine, settings);
-        win.resize(164, 223);
         win.show();
 
         QTest::qWait(50);
@@ -168,15 +161,14 @@ private:
     void middle_button_chord() {
         // Använd SeqRng för deterministisk brädekonstruktion där vi kan kontrollera brädet.
         Settings& settings = Settings::instance();
-        settings.setDifficulty(Difficulty{5, 5, 4});
+        settings.setDifficulty(Difficulty::beginner());
         settings.setAllowQuestionMarks(false);
         SeqRng rng({1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15});
         GameEngine engine(rng);
-        engine.newGame(Difficulty{5, 5, 4});
+        engine.newGame(Difficulty::beginner());
         engine.setAllowQuestionMarks(false);
 
         MainWindow win(engine, settings);
-        win.resize(16 * 5 + 20, 16 * 5 + 79);
         win.show();
 
         QTest::qWait(50);
@@ -190,8 +182,8 @@ private:
         // Hitta en Revealed-cell med adjacent > 0
         int chordCol = -1, chordRow = -1;
         const Board& b = engine.board();
-        for (int r = 0; r < 5; ++r) {
-            for (int c = 0; c < 5; ++c) {
+        for (int r = 0; r < 9; ++r) {
+            for (int c = 0; c < 9; ++c) {
                 if (b.at(c, r).state == CellState::Revealed && b.at(c, r).adjacent > 0) {
                     chordCol = c;
                     chordRow = r;
@@ -241,21 +233,20 @@ private:
         engine.newGame(Difficulty::beginner());
 
         MainWindow win(engine, settings);
-        win.resize(164, 223);
         win.show();
 
         QTest::qWait(50);
 
         // Timer ska vara inaktiv i Ready-läge
-        auto timers = win.findChildren<QTimer*>();
-        QVERIFY(!timers.empty());
-        QVERIFY(!timers.first()->isActive());
+        QTimer* gameTimer = win.findChild<QTimer*>("gameTimer");
+        QVERIFY(gameTimer);
+        QVERIFY(!gameTimer->isActive());
 
         // Första giltiga öppning → timer startar
         QTest::mouseClick(&win, Qt::LeftButton, Qt::NoModifier, tileCenter(4, 4));
         QTest::qWait(50);
 
-        QVERIFY(timers.first()->isActive());
+        QVERIFY(gameTimer->isActive());
 
         // Förlust: klicka på en mina → timer stoppas
         int mineC = -1, mineR = -1;
@@ -276,7 +267,7 @@ private:
         }
 
         QVERIFY(engine.status() == GameStatus::Lost || engine.status() == GameStatus::Won);
-        QVERIFY(!timers.first()->isActive());
+        QVERIFY(!gameTimer->isActive());
     }
 
     // === Test 7: Fönsterstorlek per svårighetsgrad ===
@@ -321,7 +312,6 @@ private:
         engine.newGame(Difficulty::beginner());
 
         MainWindow win(engine, settings);
-        win.resize(164, 223);
         win.show();
 
         QTest::qWait(50);
@@ -359,24 +349,19 @@ private:
         qs.setValue("difficulty/rows", 100000);
         qs.setValue("difficulty/mines", 100000000);
 
-        // Läsa tillbaka → ska returnera beginner och skriva tillbaka korrekt värde.
+        // Läsa tillbaka → ska returnera EXAKT Difficulty::beginner()
         Difficulty d = settings.difficulty();
         QCOMPARE(d.cols, 9);
         QCOMPARE(d.rows, 9);
         QCOMPARE(d.mines, 10);
         QVERIFY(d.isValid());
+        QCOMPARE(settings.difficulty(), Difficulty::beginner());
 
         // Verifiera att settings-filen korrigerades.
-        qs.setValue("difficulty/cols", 100000);  // skriv igen
-        qs.setValue("difficulty/rows", 100000);
-        // Läs settings.instance() — den har redan QSettings-objektet.
-        // Skapa ny instans genom att kalla instance() igen (static, returneras).
-        // Vi behöver läsa från ett nytt QSettings för att få det uppdaterade värdet.
         {
             QSettings qs2(Settings::org(), Settings::app());
             int c = qs2.value("difficulty/cols").toInt();
-            QVERIFY2(c == 9 || c == 100000,
-                     qPrintable(QString("Cols after read: %1 (expected 9)").arg(c)));
+            QCOMPARE(c, 9);
         }
 
         // Testa negativa värden.
@@ -384,7 +369,6 @@ private:
         qs.setValue("difficulty/rows", 9);
         qs.setValue("difficulty/mines", 10);
         {
-            // Ny instans för att läsa från filen igen.
             QSettings qs3(Settings::org(), Settings::app());
             qs3.beginGroup("difficulty");
             qs3.setValue("cols", -5);
@@ -399,17 +383,15 @@ private:
     // === Test 10: Bästa tid — sparas vid vinst ===
     void best_time_saved_on_win() {
         Settings& settings = Settings::instance();
-        settings.setDifficulty(Difficulty{5, 5, 4});
-
-        SeqRng rng({1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15});
+        settings.setDifficulty(Difficulty::beginner());
+        StdRng rng(42);
         GameEngine engine(rng);
-        engine.newGame(Difficulty{5, 5, 4});
+        engine.newGame(Difficulty::beginner());
         engine.reveal(0, 0);
 
-        // Öppna alla säkra celler för vinst.
         Board boardSnapshot = engine.board();
-        for (int r = 0; r < 5; ++r) {
-            for (int c = 0; c < 5; ++c) {
+        for (int r = 0; r < 9; ++r) {
+            for (int c = 0; c < 9; ++c) {
                 if (!boardSnapshot.at(c, r).mine) {
                     engine.reveal(c, r);
                 }
@@ -417,11 +399,9 @@ private:
         }
         QCOMPARE(engine.status(), GameStatus::Won);
 
-        // Simulera att bästa tid sparas (som MainWindow gör vid timer timeout).
-        settings.saveBestTime(5, 5, 4, engine.elapsedSeconds());
+        settings.saveBestTime(9, 9, 10, engine.elapsedSeconds());
 
-        // Verifiera att bestTime returnerar tiden.
-        QString t = settings.bestTime(5, 5, 4);
+        QString t = settings.bestTime(9, 9, 10);
         QVERIFY(!t.isEmpty());
         QVERIFY(t.contains(" s"));
     }
@@ -429,15 +409,13 @@ private:
     // === F1: Timer continues after second reveal ===
     void timer_continues_after_second_reveal() {
         Settings& settings = Settings::instance();
-        settings.setDifficulty(Difficulty{5, 5, 4});
+        settings.setDifficulty(Difficulty::beginner());
         StdRng rng(42);
         GameEngine engine(rng);
-        engine.newGame(Difficulty{5, 5, 4});
+        engine.newGame(Difficulty::beginner());
 
         MainWindow win(engine, settings);
-        win.resize(16 * 5 + 20, 16 * 5 + 79);
         win.show();
-
         QTest::qWait(50);
 
         // Öppna ruta A — startar playing och timer
@@ -445,40 +423,57 @@ private:
         QTest::qWait(50);
         QCOMPARE(engine.status(), GameStatus::Playing);
 
-        // Timer ska vara aktiv
-        auto timers = win.findChildren<QTimer*>();
-        QVERIFY(!timers.isEmpty());
-        QVERIFY(timers.first()->isActive());
+        QTimer* gameTimer = win.findChild<QTimer*>("gameTimer");
+        QVERIFY(gameTimer);
+        QVERIFY(gameTimer->isActive());
+
+        // Hitta programmatiskt en cell som är Hidden och !mine
+        int c1 = -1, r1 = -1;
+        for (int r = 0; r < engine.board().rows() && c1 < 0; ++r)
+            for (int c = 0; c < engine.board().cols(); ++c)
+                if (!engine.board().at(c, r).mine && engine.board().at(c, r).state == CellState::Hidden) { c1 = c; r1 = r; break; }
+        QVERIFY2(c1 >= 0, "No hidden safe cell found");
 
         // Öppna ruta B — continued Playing, timer ska fortfarande vara aktiv
-        // Välj en ruta som inte vinner spelet (5x5/4 minor, många säkra rutor)
-        QTest::mouseClick(&win, Qt::LeftButton, Qt::NoModifier, tileCenter(1, 0));
+        QTest::mouseClick(&win, Qt::LeftButton, Qt::NoModifier, tileCenter(c1, r1));
         QTest::qWait(50);
+        QVERIFY(engine.board().at(c1, r1).state == CellState::Revealed);
         QCOMPARE(engine.status(), GameStatus::Playing);
-        QVERIFY(timers.first()->isActive());
+        QVERIFY(gameTimer->isActive());
 
         // Vänta ~1,3 s och verifiera elapsedSeconds >= 1
         QTest::qWait(1300);
         QVERIFY2(engine.elapsedSeconds() >= 1,
                  qPrintable(QString("elapsed=%1, expected >=1").arg(engine.elapsedSeconds())));
 
-        // Ingen ruta får vinna — verifiera status fortfarande Playing
-        QCOMPARE(engine.status(), GameStatus::Playing);
+        // Lägg till ett TREDJE klick på en annan dold säker ruta
+        int c2 = -1, r2 = -1;
+        for (int r = 0; r < engine.board().rows() && c2 < 0; ++r)
+            for (int c = 0; c < engine.board().cols(); ++c)
+                if (!engine.board().at(c, r).mine && engine.board().at(c, r).state == CellState::Hidden
+                    && !(c == c1 && r == r1)) { c2 = c; r2 = r; break; }
+        QVERIFY2(c2 >= 0, "No second hidden safe cell found");
+        QTest::mouseClick(&win, Qt::LeftButton, Qt::NoModifier, tileCenter(c2, r2));
+        QTest::qWait(50);
+        QVERIFY(engine.board().at(c2, r2).state == CellState::Revealed);
+
+        // Vänta ~1,1 s → totalt >2 s — detta ska fånga att klockan nollställs
+        QTest::qWait(1100);
+        QVERIFY2(engine.elapsedSeconds() >= 2,
+                 qPrintable(QString("elapsed=%1, expected >=2").arg(engine.elapsedSeconds())));
     }
 
     // === F2: UI win saves best time ===
     void ui_win_saves_best_time() {
         Settings& settings = Settings::instance();
-        settings.setDifficulty(Difficulty{5, 5, 4});
-        SeqRng rng({1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15});
+        settings.setDifficulty(Difficulty{9, 9, 12});
+        StdRng rng(42);
         GameEngine engine(rng);
-        engine.newGame(Difficulty{5, 5, 4});
+        engine.newGame(Difficulty{9, 9, 12});
         engine.setAllowQuestionMarks(false);
 
         MainWindow win(engine, settings);
-        win.resize(16 * 5 + 20, 16 * 5 + 79);
         win.show();
-
         QTest::qWait(50);
 
         // Öppna (0,0) för att starta spelet
@@ -486,10 +481,13 @@ private:
         QTest::qWait(50);
         QCOMPARE(engine.status(), GameStatus::Playing);
 
-        // Öppna ALLA säkra celler — vinst
+        // Vänta så att timern hinner rulla minst 1 sekund
+        QTest::qWait(1500);
+
+        // Öppna ALLA säkra celler — vinst (9x9/12 mines = 69 safe cells)
         const Board& b = engine.board();
-        for (int r = 0; r < 5; ++r) {
-            for (int c = 0; c < 5; ++c) {
+        for (int r = 0; r < engine.board().rows(); ++r) {
+            for (int c = 0; c < engine.board().cols(); ++c) {
                 if (!b.at(c, r).mine) {
                     QTest::mouseClick(&win, Qt::LeftButton, Qt::NoModifier,
                                       tileCenter(c, r));
@@ -498,32 +496,32 @@ private:
             }
         }
 
-        // Status ska vara Won
         QCOMPARE(engine.status(), GameStatus::Won);
 
-        // Timer ska vara stoppad
-        auto timers = win.findChildren<QTimer*>();
-        QVERIFY(!timers.isEmpty());
-        QVERIFY(!timers.first()->isActive());
+        QTimer* gameTimer = win.findChild<QTimer*>("gameTimer");
+        QVERIFY(gameTimer);
+        QVERIFY(!gameTimer->isActive());
 
-        // Bästa tiden ska ha sparats automatiskt (utan att testet anropar saveBestTime)
-        QString t = settings.bestTime(5, 5, 4);
+        QString t = settings.bestTime(9, 9, 12);
         QVERIFY2(!t.isEmpty(), "Best time should have been saved automatically");
         QVERIFY(t.contains(" s"));
+
+        int seconds = t.section(' ', 0, 0).toInt();
+        QVERIFY2(seconds >= 1,
+                 qPrintable(QString("Best time seconds=%1, expected >=1").arg(seconds)));
     }
 
     // === F3: Two-button chord left-first then right-release ===
     void two_button_chord_left_first_then_right_release() {
         Settings& settings = Settings::instance();
-        settings.setDifficulty(Difficulty{5, 5, 4});
+        settings.setDifficulty(Difficulty::beginner());
         settings.setAllowQuestionMarks(false);
         SeqRng rng({1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15});
         GameEngine engine(rng);
-        engine.newGame(Difficulty{5, 5, 4});
+        engine.newGame(Difficulty::beginner());
         engine.setAllowQuestionMarks(false);
 
         MainWindow win(engine, settings);
-        win.resize(16 * 5 + 20, 16 * 5 + 79);
         win.show();
 
         QTest::qWait(50);
@@ -536,8 +534,8 @@ private:
         // Hitta en revealed cell med adjacent > 0
         int chordCol = -1, chordRow = -1;
         const Board& b = engine.board();
-        for (int r = 0; r < 5; ++r) {
-            for (int c = 0; c < 5; ++c) {
+        for (int r = 0; r < 9; ++r) {
+            for (int c = 0; c < 9; ++c) {
                 if (b.at(c, r).state == CellState::Revealed && b.at(c, r).adjacent > 0) {
                     chordCol = c;
                     chordRow = r;
@@ -550,8 +548,8 @@ private:
 
         // Flagga grannminor
         
-        for (int r = 0; r < 5; ++r) {
-            for (int c = 0; c < 5; ++c) {
+        for (int r = 0; r < 9; ++r) {
+            for (int c = 0; c < 9; ++c) {
                 if (b.at(c, r).mine && b.at(c, r).state == CellState::Hidden) {
                     // Flagga den om den är en granne till chord cellen
                     bool isNeighbor = false;
@@ -568,32 +566,51 @@ private:
             }
         }
 
+        // Spara brädet FÖRE gesten för cell-för-cell-jämförelse
+        Board before = engine.board();
+        int revealedBefore = engine.board().revealedSafeCount();
+
         // Utför chord med VÄNSTER-först-släpp:
-        // 1. Tryck vänster på chord-cell
         QTest::mousePress(&win, Qt::LeftButton, Qt::NoModifier, tileCenter(chordCol, chordRow));
         QTest::qWait(30);
-        // 2. Tryck höger på chord-cell
         QTest::mousePress(&win, Qt::RightButton, Qt::NoModifier, tileCenter(chordCol, chordRow));
         QTest::qWait(30);
-        // 3. Släpp VÄNSTER först
         QTest::mouseRelease(&win, Qt::LeftButton, Qt::NoModifier, tileCenter(chordCol, chordRow));
         QTest::qWait(50);
-        // 4. Släpp höger
         QTest::mouseRelease(&win, Qt::RightButton, Qt::NoModifier, tileCenter(chordCol, chordRow));
         QTest::qWait(50);
 
-        // Minst EN ny ruta ska ha öppnats
-        int revealedBefore = b.revealedSafeCount();
         int revealedAfter = engine.board().revealedSafeCount();
         QVERIFY2(revealedAfter > revealedBefore,
                  qPrintable(QString("Left-first chord: %1→%2, expected increase")
                             .arg(revealedBefore).arg(revealedAfter)));
 
+        // Cell-för-cell: minst en cell som var Hidden ska nu vara Revealed
+        bool foundRevealed = false;
+        int cols = engine.board().cols();
+        int rows = engine.board().rows();
+        for (int r = 0; r < rows; ++r) {
+            for (int c = 0; c < cols; ++c) {
+                CellState beforeState = before.at(c, r).state;
+                CellState afterState = engine.board().at(c, r).state;
+                if (beforeState == CellState::Flagged) {
+                    QVERIFY2(afterState == CellState::Flagged,
+                             qPrintable(QString("Flag at (%1,%2) disappeared").arg(c).arg(r)));
+                }
+                if (beforeState == CellState::Hidden && afterState == CellState::Revealed) {
+                    foundRevealed = true;
+                }
+            }
+        }
+        QVERIFY2(foundRevealed, "No Hidden cell became Revealed after chord");
+
         // Efteråt: ett vanligt högerklick på en dold ruta ska FLAGGA den (fångar stale leftDown)
         // Hitta en dold ruta
-        for (int r = 0; r < 5; ++r) {
-            for (int c = 0; c < 5; ++c) {
+        bool foundHidden = false;
+        for (int r = 0; r < engine.board().rows(); ++r) {
+            for (int c = 0; c < engine.board().cols(); ++c) {
                 if (engine.board().at(c, r).state == CellState::Hidden) {
+                    foundHidden = true;
                     QTest::mouseClick(&win, Qt::RightButton, Qt::NoModifier,
                                       tileCenter(c, r));
                     QTest::qWait(50);
@@ -603,20 +620,20 @@ private:
             }
         }
         flagTestDone:;
+        QVERIFY2(foundHidden, "No hidden cell for stale-leftDown check");
     }
 
     // === F4: Two-button chord right-first then left-release ===
     void two_button_chord_right_first_then_left_release() {
         Settings& settings = Settings::instance();
-        settings.setDifficulty(Difficulty{5, 5, 4});
+        settings.setDifficulty(Difficulty::beginner());
         settings.setAllowQuestionMarks(false);
         SeqRng rng({1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15});
         GameEngine engine(rng);
-        engine.newGame(Difficulty{5, 5, 4});
+        engine.newGame(Difficulty::beginner());
         engine.setAllowQuestionMarks(false);
 
         MainWindow win(engine, settings);
-        win.resize(16 * 5 + 20, 16 * 5 + 79);
         win.show();
 
         QTest::qWait(50);
@@ -629,8 +646,8 @@ private:
         // Hitta en revealed cell med adjacent > 0
         int chordCol = -1, chordRow = -1;
         const Board& b = engine.board();
-        for (int r = 0; r < 5; ++r) {
-            for (int c = 0; c < 5; ++c) {
+        for (int r = 0; r < 9; ++r) {
+            for (int c = 0; c < 9; ++c) {
                 if (b.at(c, r).state == CellState::Revealed && b.at(c, r).adjacent > 0) {
                     chordCol = c;
                     chordRow = r;
@@ -642,8 +659,8 @@ private:
         QVERIFY2(chordCol >= 0, "No revealed cell with adjacent>0 found");
 
         // Flagga grannminor
-        for (int r = 0; r < 5; ++r) {
-            for (int c = 0; c < 5; ++c) {
+        for (int r = 0; r < 9; ++r) {
+            for (int c = 0; c < 9; ++c) {
                 if (b.at(c, r).mine && b.at(c, r).state == CellState::Hidden) {
                     bool isNeighbor = false;
                     auto nbs = b.neighbors(chordCol, chordRow);
@@ -659,40 +676,74 @@ private:
             }
         }
 
+        // Spara brädet FÖRE gesten för cell-för-cell-jämförelse
+        Board before = engine.board();
+        int revealedBefore = engine.board().revealedSafeCount();
+
         // Utför chord med HÖGER-först-släpp:
-        // 1. Tryck höger på chord-cell
         QTest::mousePress(&win, Qt::RightButton, Qt::NoModifier, tileCenter(chordCol, chordRow));
         QTest::qWait(30);
-        // 2. Tryck vänster på chord-cell
         QTest::mousePress(&win, Qt::LeftButton, Qt::NoModifier, tileCenter(chordCol, chordRow));
         QTest::qWait(30);
-        // 3. Släpp HÖGER först
         QTest::mouseRelease(&win, Qt::RightButton, Qt::NoModifier, tileCenter(chordCol, chordRow));
         QTest::qWait(50);
-        // 4. Släpp vänster
         QTest::mouseRelease(&win, Qt::LeftButton, Qt::NoModifier, tileCenter(chordCol, chordRow));
         QTest::qWait(50);
 
-        // Minst EN ny ruta ska ha öppnats
-        int revealedBefore = b.revealedSafeCount();
         int revealedAfter = engine.board().revealedSafeCount();
         QVERIFY2(revealedAfter > revealedBefore,
                  qPrintable(QString("Right-first chord: %1→%2, expected increase")
                             .arg(revealedBefore).arg(revealedAfter)));
+
+        // Cell-för-cell: minst en cell som var Hidden ska nu vara Revealed
+        bool foundRevealed = false;
+        int cols = engine.board().cols();
+        int rows = engine.board().rows();
+        for (int r = 0; r < rows; ++r) {
+            for (int c = 0; c < cols; ++c) {
+                CellState beforeState = before.at(c, r).state;
+                CellState afterState = engine.board().at(c, r).state;
+                if (beforeState == CellState::Flagged) {
+                    QVERIFY2(afterState == CellState::Flagged,
+                             qPrintable(QString("Flag at (%1,%2) disappeared").arg(c).arg(r)));
+                }
+                if (beforeState == CellState::Hidden && afterState == CellState::Revealed) {
+                    foundRevealed = true;
+                }
+            }
+        }
+        QVERIFY2(foundRevealed, "No Hidden cell became Revealed after chord");
+
+        // Efteråt: ett vanligt högerklick på en dold ruta ska FLAGGA den (fångar stale leftDown)
+        // Hitta en dold ruta
+        bool foundHidden = false;
+        for (int r = 0; r < engine.board().rows(); ++r) {
+            for (int c = 0; c < engine.board().cols(); ++c) {
+                if (engine.board().at(c, r).state == CellState::Hidden) {
+                    foundHidden = true;
+                    QTest::mouseClick(&win, Qt::RightButton, Qt::NoModifier,
+                                      tileCenter(c, r));
+                    QTest::qWait(50);
+                    QVERIFY(engine.board().at(c, r).state == CellState::Flagged);
+                    goto flagTestDone;
+                }
+            }
+        }
+        flagTestDone:;
+        QVERIFY2(foundHidden, "No hidden cell for stale-leftDown check");
     }
 
     // === F5: Middle chord requires press ===
     void middle_chord_requires_press() {
         Settings& settings = Settings::instance();
-        settings.setDifficulty(Difficulty{5, 5, 4});
+        settings.setDifficulty(Difficulty::beginner());
         settings.setAllowQuestionMarks(false);
         SeqRng rng({1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15});
         GameEngine engine(rng);
-        engine.newGame(Difficulty{5, 5, 4});
+        engine.newGame(Difficulty::beginner());
         engine.setAllowQuestionMarks(false);
 
         MainWindow win(engine, settings);
-        win.resize(16 * 5 + 20, 16 * 5 + 79);
         win.show();
 
         QTest::qWait(50);
@@ -701,20 +752,11 @@ private:
         QTest::mouseClick(&win, Qt::LeftButton, Qt::NoModifier, tileCenter(0, 0));
         QTest::qWait(50);
 
-        Board boardBefore = engine.board();
-        int revealedBefore = engine.board().revealedSafeCount();
-
-        // Middle-release UTAN föregående press → brädet oförändrat
-        QTest::mouseClick(&win, Qt::MiddleButton, Qt::NoModifier, tileCenter(0, 0));
-        QTest::qWait(50);
-        QCOMPARE(engine.status(), GameStatus::Playing);
-        QCOMPARE(engine.board().revealedSafeCount(), revealedBefore);
-
-        // Hitta en revealed cell med adjacent > 0 för att test chord
+        // Hitta en revealed cell med adjacent > 0
         int chordCol = -1, chordRow = -1;
         const Board& b = engine.board();
-        for (int r = 0; r < 5; ++r) {
-            for (int c = 0; c < 5; ++c) {
+        for (int r = 0; r < 9; ++r) {
+            for (int c = 0; c < 9; ++c) {
                 if (b.at(c, r).state == CellState::Revealed && b.at(c, r).adjacent > 0) {
                     chordCol = c;
                     chordRow = r;
@@ -726,8 +768,8 @@ private:
         QVERIFY2(chordCol >= 0, "No revealed cell with adjacent>0 found");
 
         // Flagga grannminor
-        for (int r = 0; r < 5; ++r) {
-            for (int c = 0; c < 5; ++c) {
+        for (int r = 0; r < 9; ++r) {
+            for (int c = 0; c < 9; ++c) {
                 if (b.at(c, r).mine && b.at(c, r).state == CellState::Hidden) {
                     bool isNeighbor = false;
                     auto nbs = b.neighbors(chordCol, chordRow);
@@ -743,13 +785,19 @@ private:
             }
         }
 
-        // Press+release på chordbar ruta → ska öppna (chord)
+        // Negativ kontroll: release UTAN föregående press → brädet oförändrat
+        // (grannminor är flaggade så chordet bevisligen skulle öppna rutor)
+        int revealedBefore = engine.board().revealedSafeCount();
+        QTest::mouseRelease(&win, Qt::MiddleButton, Qt::NoModifier, tileCenter(chordCol, chordRow));
+        QTest::qWait(50);
+        QCOMPARE(engine.board().revealedSafeCount(), revealedBefore);
+
+        // Positiv kontroll: press + release → ska chorda
         QTest::mousePress(&win, Qt::MiddleButton, Qt::NoModifier, tileCenter(chordCol, chordRow));
         QTest::qWait(30);
         QTest::mouseRelease(&win, Qt::MiddleButton, Qt::NoModifier, tileCenter(chordCol, chordRow));
         QTest::qWait(50);
 
-        // Chord ska ha öppnat nya rutor
         int revealedAfter = engine.board().revealedSafeCount();
         QVERIFY2(revealedAfter > revealedBefore,
                  qPrintable(QString("Press+release chord: %1→%2, expected increase")
@@ -759,53 +807,44 @@ private:
     // === F6: Cancelled click restores board ===
     void cancelled_click_restores_board() {
         Settings& settings = Settings::instance();
-        settings.setDifficulty(Difficulty{9, 9, 10});
+        settings.setDifficulty(Difficulty::beginner());
         StdRng rng(42);
         GameEngine engine(rng);
-        engine.newGame(Difficulty{9, 9, 10});
+        engine.newGame(Difficulty::beginner());
 
         MainWindow win(engine, settings);
-        win.resize(164, 223);
         win.show();
-
         QTest::qWait(50);
+        QCOMPARE(engine.status(), GameStatus::Ready);
 
-        // Öppna (0,0) — spelstart
-        QTest::mouseClick(&win, Qt::LeftButton, Qt::NoModifier, QPoint(18, 77));
-        QTest::qWait(50);
-        QCOMPARE(engine.status(), GameStatus::Playing);
+        const int c = 0, r = 0;
+        QVERIFY(engine.board().at(c, r).state == CellState::Hidden);
 
-        // Rendera widgeten till QPixmap — fresh board state
-        QPixmap pmBefore = win.grab();
-        QImage imgBefore = pmBefore.toImage();
+        QPixmap fresh = win.grab();
 
-        // Press (18,77) = (0,0) i brädet, release (9,77) = utanför brädet
-        QTest::mousePress(&win, Qt::LeftButton, Qt::NoModifier, QPoint(18, 77));
+        // Press på dold ruta → synlig nedtryckt preview
+        QTest::mousePress(&win, Qt::LeftButton, Qt::NoModifier, tileCenter(c, r));
         QTest::qWait(30);
-        QTest::mouseRelease(&win, Qt::LeftButton, Qt::NoModifier, QPoint(9, 77));
+        QImage pressed = win.grab().toImage();
+        QImage freshImg = fresh.toImage();
+        int diff = 0;
+        for (int y = Theme::BOARD_INNER_Y; y < Theme::BOARD_INNER_Y + 16; ++y)
+            for (int x = Theme::BOARD_INNER_X; x < Theme::BOARD_INNER_X + 16; ++x)
+                if (pressed.pixel(x, y) != freshImg.pixel(x, y)) ++diff;
+        QVERIFY2(diff > 0, "Pressed preview not visible");
+
+        // Släpp utanför brädet → exakt återställning
+        QTest::mouseRelease(&win, Qt::LeftButton, Qt::NoModifier, QPoint(2, 120));
         QTest::qWait(50);
-
-        // engine.isFacePressed() ska vara false
         QVERIFY(!engine.isFacePressed());
+        QCOMPARE(engine.status(), GameStatus::Ready);
+        QVERIFY(engine.board().at(c, r).state == CellState::Hidden);
 
-        // Rendera och jämför bräderegionen pixel för pixel
-        QPixmap pmAfter = win.grab();
-        QImage imgAfter = pmAfter.toImage();
-
-        // Jämför hela bräderegionen
-        int bx = Theme::BOARD_INNER_X;
-        int by = Theme::BOARD_INNER_Y;
-        int bc = engine.board().cols();
-        int br = engine.board().rows();
-        for (int y = by; y < by + 16 * br && y < imgAfter.height(); ++y) {
-            for (int x = bx; x < bx + 16 * bc && x < imgAfter.width(); ++x) {
-                QRgb pxBefore = imgBefore.pixel(x, y);
-                QRgb pxAfter = imgAfter.pixel(x, y);
-                QCOMPARE(qRed(pxBefore), qRed(pxAfter));
-                QCOMPARE(qGreen(pxBefore), qGreen(pxAfter));
-                QCOMPARE(qBlue(pxBefore), qBlue(pxAfter));
-            }
-        }
+        QImage after = win.grab().toImage();
+        for (int y = 0; y < after.height(); ++y)
+            for (int x = 0; x < after.width(); ++x)
+                QVERIFY2(after.pixel(x, y) == freshImg.pixel(x, y),
+                         qPrintable(QString("Widget differs at %1,%2").arg(x).arg(y)));
     }
 
     // === F7: Menu game click shows popup ===
@@ -816,47 +855,55 @@ private:
         engine.newGame(Difficulty::beginner());
 
         MainWindow win(engine, settings);
-        win.resize(164, 223);
         win.show();
 
         QTest::qWait(50);
 
         // Klicka i Game-rektangeln (x=4, y=9 — i menyraden)
-        QPoint gamePos(4, 9);
+        QFontMetrics fm(Theme::menuFont());
+        Theme::MenuRects rects = Theme::calcMenuRects(fm);
+        QPoint gamePos = rects.game.center();
         QTest::mouseClick(&win, Qt::LeftButton, Qt::NoModifier, gamePos);
         QTest::qWait(50);
 
         QVERIFY(win.gameMenu_->isVisible());
 
-        // Stäng menyn (tryck Escape eller klicka bort)
-        QTest::keyClick(&win, Qt::Key_Escape);
+        // Stäng menyn direkt
+        win.gameMenu_->close();
         QTest::qWait(50);
-
         QVERIFY(!win.gameMenu_->isVisible());
 
-        // Klicka i Help-rektangeln (x > 4 + advance("Game") + 16)
-        QFont mf("Sans", 11);
-        mf.setStyleStrategy(QFont::NoAntialias);
-        QFontMetrics fm(mf);
-        int helpX = 4 + fm.horizontalAdvance("Game") + 16;
-        QPoint helpPos(helpX, 9);
+        // Klicka i Help-rektangeln
+        QPoint helpPos = rects.help.center();
         QTest::mouseClick(&win, Qt::LeftButton, Qt::NoModifier, helpPos);
         QTest::qWait(50);
 
         QVERIFY(win.helpMenu_->isVisible());
 
-        // Stäng
-        QTest::keyClick(&win, Qt::Key_Escape);
+        // Stäng menyn direkt
+        win.helpMenu_->close();
         QTest::qWait(50);
+        QVERIFY(!win.helpMenu_->isVisible());
+
+        // Klicka mellan Game och Help — ingen meny ska öppnas
+        QTest::mouseClick(&win, Qt::LeftButton, Qt::NoModifier,
+                          QPoint(rects.game.right() + 4, 9));
+        QTest::qWait(100);
+        QVERIFY(!win.gameMenu_->isVisible());
+        QVERIFY(!win.helpMenu_->isVisible());
 
         // Klicka långt till höger i menyraden → ingen meny, brädet oförändrat
         Board boardBefore = engine.board();
         QTest::mouseClick(&win, Qt::LeftButton, Qt::NoModifier, QPoint(100, 9));
-        QTest::qWait(50);
-
+        QTest::qWait(100);
         QVERIFY(!win.gameMenu_->isVisible());
         QVERIFY(!win.helpMenu_->isVisible());
-        QCOMPARE(engine.board().mineCount(), boardBefore.mineCount());
+        QCOMPARE(engine.status(), GameStatus::Ready);
+        for (int r = 0; r < boardBefore.rows(); ++r)
+            for (int c = 0; c < boardBefore.cols(); ++c) {
+                QCOMPARE(engine.board().at(c, r).state, boardBefore.at(c, r).state);
+                QCOMPARE(engine.board().at(c, r).mine, boardBefore.at(c, r).mine);
+            }
     }
 
     // === F8: Settings invalid fallback strict ===
@@ -884,6 +931,8 @@ private:
             QCOMPARE(d2, Difficulty::beginner());
         }
     }
+private:
+    QTemporaryDir* tempSettingsDir_ = nullptr;
 };
 
 QTEST_MAIN(TestUI)

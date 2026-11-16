@@ -9,6 +9,7 @@ Settings& Settings::instance() {
 }
 
 Difficulty Settings::difficulty() const {
+    qs_.sync();
     int c = qs_.value("difficulty/cols", 9).toInt();
     int r = qs_.value("difficulty/rows", 9).toInt();
     int m = qs_.value("difficulty/mines", 10).toInt();
@@ -29,6 +30,7 @@ void Settings::setDifficulty(const Difficulty& d) const {
 }
 
 bool Settings::allowQuestionMarks() const {
+    qs_.sync();
     return qs_.value("marks/question", true).toBool();
 }
 
@@ -37,6 +39,7 @@ void Settings::setAllowQuestionMarks(bool v) const {
 }
 
 QString Settings::bestTime(int cols, int rows, int mines) const {
+    qs_.sync();
     QString key = QString("best/%1x%2x%3").arg(cols).arg(rows).arg(mines);
     int t = qs_.value(key, -1).toInt();
     if (t < 0) return QString();

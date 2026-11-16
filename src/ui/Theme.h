@@ -1,6 +1,10 @@
 #pragma once
 
 #include <QColor>
+#include <QFont>
+#include <QFontMetrics>
+#include <QFontMetrics>
+#include <QRect>
 
 // Theme — enda källan till alla mått och färger.
 // Enligt docs/UI_SPEC.md, alla värden i logiska pixlar vid 1x.
@@ -127,6 +131,24 @@ inline TopPanelLayout calcTopPanelLayout(int clientWidth) {
     // Linjär skalning: 112 (W=164) → 448 (W=500), slope = 1
     l.timerDisplayX = 112 + (clientWidth - 164);
     return l;
+}
+
+inline QFont menuFont() {
+    QFont f("Sans");
+    f.setPixelSize(11);
+    f.setBold(false);
+    f.setStyleStrategy(QFont::NoAntialias);
+    return f;
+}
+
+struct MenuRects { QRect game; QRect help; };
+
+inline MenuRects calcMenuRects(const QFontMetrics& fm) {
+    int gameX = 4;
+    int gameW = fm.horizontalAdvance("Game");
+    int helpX = gameX + gameW + 16;
+    return { QRect(gameX, 0, gameW, 19),
+             QRect(helpX, 0, fm.horizontalAdvance("Help"), 19) };
 }
 
 }  // namespace Theme

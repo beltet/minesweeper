@@ -3,9 +3,9 @@
 ## Grafik
 
 - Grafiken är en **QPainter-rekonstruktion** enligt `docs/UI_SPEC.md`, inte
-  Microsofts originalresurser (bitmap, ikon, färgpalett). Varje pixel är
-  manuellt placerad med `drawPoint`, `drawRect`, `fillRect` eller
-  `drawLine` för att efterlikna klassiskt Minesweeper.
+  Microsofts originalresurser (bitmap, ikon, färgpalett). Grafiken är ritad
+  med QPainter (`fillRect`/`drawLine`); menytext rasteriseras av Qt:s
+  fontmotor och popupmenyer är Qt-widgets.
 
 - Menytexten ritas med `QFont::NoAntialias` (style strategy) för att
   garantera pixelrena svarta pixlar — inga sub-pixel-AA-artefakter.
@@ -15,9 +15,9 @@
   versioner (Win95, Win98, XP).
 
 - Meny-popupmenyer använder Qt:s inbyggda stil (klassiskt färgade via
-  stylesheet), inte en fullt egenritad Win95-meny. Menyalternativens
-  upphöjda/sänkta kanter ritas manuellt i `MainWindow::paintEvent` via
-  `OverlayState::openMenu`.
+  stylesheet), inte en fullt egenritad Win95-meny. Den upphöjda kanten
+  ritas för **menyradens etikett** i `GameRenderer.cpp` via
+  `OverlayState::openMenu`; popupmenyns alternativ använder Qt-stil.
 
 ## Interaktion
 
@@ -55,8 +55,9 @@
 
 - `--state playing/lost/won` replays en sekvens av drag med samma seed
   för att nå önskat läge. Sekvensen är fastkodad i `main.cpp` och
-  täcker inte alla möjliga spelbanor — vissa seeds kan leda till
-  "playing" även om `--state lost` efterfrågas.
+  täcker inte alla möjliga spelbanor — sekvensen försöker alltid nå ett
+  faktiskt förlustläge genom att öppna en mina; om brädet redan är avgjort
+  kan screenshot-läget i stället visa vinst.
 - CLI-validering: okänt `--difficulty` eller `--state` ger exitkod 2
   med felmeddelande till stderr.
 

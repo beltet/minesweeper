@@ -22,7 +22,7 @@
   dokumentationsuppdatering och tester.
 - **verification-engineer** levererade oberoende verifiering: hittade F1 (off-palette
   pixlar i menyraden), F2 (negativ minräknare hantering), F3 (menytext med AA),
-  samt bekräftade att fixarna fungerar.
+  samt identifierade regressionsfall.
 - **code-reviewer** granskade statiskt och hittade meny/chord/timer-beteenden.
 - **ux-ui-designer** skrev `docs/UI_SPEC.md`.
 - **image-analyst** visuell bedömning — inga nya bilder skapades i denna runda.
@@ -45,18 +45,16 @@ Test project /home/bjohel/llama-opencode-test/minesweeper/build
 100% tests passed out of 5
 ```
 
-### Antal testfall per svit
+### Antal testfall per svit (slutlig kod, verifierat med `-functions`)
 
-- **test_difficulty**: 10 testfall (beginner, intermediate, expert, 7× isValid, equality)
-- **test_board**: 20 testfall (placeMines, reveal, toggleFlag, counting, neighbors, inBounds)
-- **test_engine**: 28 testfall (newGame, firstReveal, timer, minesRemaining, loss,
-  inputIgnored, chord×5, facePressed, allowQuestionMarks, A1-A3 regression)
-- **test_render**: 15 testfall (fresh_beginner, top_panel, smiley, closed_tile,
-  board_frame, lost_state, won_state×3, seven_segment×2, digit_glyphs, lost_mines,
-  unique_colors_fresh)
-- **test_ui**: 12 testfall (left_click, right_click_cycle×2, smiley_new_game,
-  middle_button_chord, timer_starts_stops, window_size×3, menu_bar_clicks,
-  settings_invalid_fallback, best_time_saved_on_win)
+- **test_difficulty**: 11 testfall
+- **test_board**: 21 testfall
+- **test_engine**: 29 testfall
+- **test_render**: 16 testfall
+- **test_ui**: 20 testfall
+
+Totalt 97 registrerade testfunktioner. `ctest` rapporterar 5/5 sviter
+(107 pass inklusive init/cleanup, 0 fail, 0 skip).
 
 ## Kända begränsningar i verifieringen
 
@@ -68,3 +66,18 @@ Test project /home/bjohel/llama-opencode-test/minesweeper/build
    fasta sekvenser; täcker inte alla möjliga bräder.
 4. **Ingen ljudvalidering** — inget ljud förväntas, men inget test verifierar
    att ljudabsensen är korrekt.
+
+## Slutlig åtgärdsrunda
+
+Efter oberoende granskning åtgärdades timer/stopp, automatisk bästa tid,
+avbrutna gester, tvåknapps- och mitten-chord, delad menygeometri, femmans
+glyf samt testregistreringen i `test_ui`.
+
+Verifierat i denna runda: rent Release-bygge 0 fel/0 varningar, 5/5
+ctest-sviter, 0 skip, ASan/UBSan utan diagnostik, Xvfb-start (exit 124),
+installation via `cmake --install`, samt oberoende reproduktionstester av
+timer, bästa tid, avbruten gest, båda chord-ordningarna och menyraden.
+
+Kvarstående begränsningar: ingen pixeljämförelse mot Microsofts
+originalresurser, ingen fysisk HiDPI-testning, meny-popuper använder
+Qt-stil. Dessa är dokumenterade i `KNOWN_LIMITATIONS.md`.

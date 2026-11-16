@@ -30,18 +30,14 @@ void renderGame(QPainter& p, const GameEngine& engine, QSize size,
     // Menytext: pixelSize 11, ej fet, svart penna.
     // QFont::NoAntialias krävs — TextAntialiasing=false räcker inte;
     // Qt blandar fortfarande underpixlar utan style-strategin.
-    QFont menuFont("Sans");
-    menuFont.setPixelSize(11);
-    menuFont.setBold(false);
-    menuFont.setStyleStrategy(QFont::NoAntialias);
-    p.setFont(menuFont);
+    p.setFont(Theme::menuFont());
+    Theme::MenuRects menuRects = Theme::calcMenuRects(p.fontMetrics());
     p.setPen(Qt::black);
 
     // "Game" — vänstermarginal 4 px, centrerat vertikalt
     {
         QString text = "Game";
-        int x = 4;
-        QRect mr(x, 0, p.fontMetrics().horizontalAdvance(text), 19);
+        QRect mr = menuRects.game;
         p.drawText(mr, Qt::AlignLeft | Qt::AlignVCenter, text);
 
         // Upphöjd kant om menyn är öppen
@@ -59,9 +55,7 @@ void renderGame(QPainter& p, const GameEngine& engine, QSize size,
     // "Help" — 16 px mellanrum efter "Game"
     {
         QString text = "Help";
-        int gameW = p.fontMetrics().horizontalAdvance("Game");
-        int x = 4 + gameW + 16;
-        QRect mr(x, 0, p.fontMetrics().horizontalAdvance(text), 19);
+        QRect mr = menuRects.help;
         p.drawText(mr, Qt::AlignLeft | Qt::AlignVCenter, text);
 
         // Upphöjd kant om menyn är öppen
@@ -97,7 +91,7 @@ void renderGame(QPainter& p, const GameEngine& engine, QSize size,
         default:
             // Förvånad ansikte: endast vid chord-gest (båda knappar nere på brädet)
             // Inte vid ren smiley-tryck.
-            if (ov.facePressed && ov.pressedCol >= 0 && ov.pressedRow >= 0)
+            if (ov.facePressed && ov.gestureActive)
                 face = SmileyFace::Surprised;
             else
                 face = SmileyFace::Smile;

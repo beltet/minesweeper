@@ -28,7 +28,6 @@ public:
     int minesRemaining() const;   // can be negative
     bool isFacePressed() const;
     void setFacePressed(bool pressed);
-
 private:
     void checkWin();
 

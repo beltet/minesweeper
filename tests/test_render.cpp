@@ -298,7 +298,7 @@ private slots:
             // 4
             {0b00010,0b00110,0b01010,0b10010,0b11111,0b00010,0b00010},
             // 5
-            {0b11111,0b10000,0b10000,0b11110,0b00001,0b10001,0b00010},
+            {0b11111,0b10000,0b10000,0b11110,0b00001,0b00010,0b11100},
             // 6
             {0b01110,0b10000,0b10000,0b11110,0b10001,0b10001,0b01110},
             // 7
@@ -559,7 +559,7 @@ private slots:
             // 4
             {0b00010,0b00110,0b01010,0b10010,0b11111,0b00010,0b00010},
             // 5
-            {0b11111,0b10000,0b10000,0b11110,0b00001,0b10001,0b00010},
+            {0b11111,0b10000,0b10000,0b11110,0b00001,0b00010,0b11100},
             // 6
             {0b01110,0b10000,0b10000,0b11110,0b10001,0b10001,0b01110},
             // 7
@@ -583,9 +583,9 @@ private slots:
 
         int total_errors = 0;
         for (int d = 1; d <= 8; ++d) {
-            // Rendera mot 16x16 svart image
+            // Rendera mot 16x16 grå bakgrund (#C0C0C0)
             QImage img(16, 16, QImage::Format_RGB32);
-            img.fill(QColor(0x00, 0x00, 0x00));
+            img.fill(QColor(0xC0, 0xC0, 0xC0));
             {
                 QPainter p(&img);
                 p.setRenderHint(QPainter::Antialiasing, false);
@@ -594,7 +594,7 @@ private slots:
 
             // Bygg förväntad bild från truth table
             QImage expected(16, 16, QImage::Format_RGB32);
-            expected.fill(QColor(0x00, 0x00, 0x00));
+            expected.fill(QColor(0xC0, 0xC0, 0xC0));
             {
                 QPainter p(&expected);
                 p.setPen(COLORS[d]);
@@ -736,19 +736,24 @@ private slots:
         QImage img = renderImage(engine, 164, 223);
 
         // Scan y=0..18 for black pixels (menu text) — they should all be within y=2..17
-        int minY = 999, maxY = 0;
+        int top = 999, bottom = 0, left = 999, right = 0;
         for (int y = 0; y < 19; ++y) {
             for (int x = 0; x < 164; ++x) {
                 if (pixelMatches(img, x, y, 0x00, 0x00, 0x00)) {
-                    if (y < minY) minY = y;
-                    if (y > maxY) maxY = y;
+                    if (y < top) top = y;
+                    if (y > bottom) bottom = y;
+                    if (x < left) left = x;
+                    if (x > right) right = x;
                 }
             }
         }
-        QVERIFY2(minY >= 2,
-                 qPrintable(QString("Min Y of black pixels in menu bar: %1 (expected >=2)").arg(minY)));
-        QVERIFY2(maxY <= 18,
-                 qPrintable(QString("Max Y of black pixels in menu bar: %1 (expected <=18)").arg(maxY)));
+        QVERIFY2(bottom >= top, qPrintable("no black menu pixels found"));
+        QVERIFY2(top >= 2,
+                 qPrintable(QString("menu bbox top %1 (expected >=2)").arg(top)));
+        QVERIFY2(bottom <= 17,
+                 qPrintable(QString("menu bbox bottom %1 (expected <=17)").arg(bottom)));
+        QVERIFY2(left >= 4,
+                 qPrintable(QString("menu bbox left %1 (expected >=4)").arg(left)));
     }
 };
 

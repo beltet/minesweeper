@@ -39,6 +39,7 @@ cmake --install build --prefix "$HOME/.local"
 ```
 
 Installationsmålet innehåller `bin/minesweeper` och dokumentationsfiler.
+Efter installation ligger dokumentationen i `<prefix>/share/doc/Minesweeper/` (README.md, UI_SPEC.md, KNOWN_LIMITATIONS.md); relativa länkar i den installerade README:n gäller därför inte.
 Kör `minesweeper --help` för att verifiera.
 
 ## Testa
@@ -98,7 +99,7 @@ Formel: `width = 16 × cols + 20`, `height = 16 × rows + 79`.
 
 ## Anpassade bräden
 
-Custom-dialogens minområde: `1..(cols × rows − 9)` (minst 9 skyddsceller kring första klick).
+Custom-dialogens minområde: `1..(cols × rows − 9)` (upp till 9 skyddsceller kring första klick; området klipps vid kanten: 4 i hörn, 6 på kant).
 
 ## Timer
 
@@ -119,7 +120,7 @@ src/
     Theme.h             Alla mått och färger (en källa)
     Bevel.cpp/h         Win95-bevel-ramar
     DigitDisplay.cpp/h  7-segment display (000–999)
-    SmileyButton.cpp/h  26×26 smiley-knapp (leende/överraskad/död/sov)
+    SmileyButton.cpp/h  26×26 smiley-knapp (leende/överraskad/död/vinst med solglasögon)
     TilePainter.cpp/h   Enkel rutritning (flagga, mina, siffra, kryss)
     GameRenderer.cpp/h  Central renderingsfunktion
     MainWindow.cpp/h    Huvudfönstret (mus, tangentbord, meny)

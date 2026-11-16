@@ -412,8 +412,8 @@ private slots:
         // Chorden ska ha öppnat minst EN ny granne
         int revealedAfter = engine.board().revealedSafeCount();
         QVERIFY2(revealedAfter > revealedBefore,
-                 qPrintable(QString("Chord revealed %d new cells, expected >0")
-                            .arg(revealedAfter - revealedBefore)));
+                  qPrintable(QString("Chord revealed %1 new cells, expected >0")
+                             .arg(revealedAfter - revealedBefore)));
     }
 
     void chord_failsWhenFlagsDontMatch() {
@@ -596,29 +596,45 @@ private slots:
 
         // Verifiera att (7,0) inte är en mina (den är i safe zone)
         QVERIFY(!engine.board().at(7, 0).mine);
+
+        // Bevisa att skyddet inte förbrukats: nytt spel, flagga, sedan reveal(7,0)
+        engine.newGame(d);
+        engine.toggleFlag(0, 0);
+        QCOMPARE(engine.status(), GameStatus::Ready);
+        // (0,0) är nu Flagged — reveal(7,0) ska fortfarande starta spelet
+        engine.reveal(7, 0);
+        QCOMPARE(engine.status(), GameStatus::Playing);
+        QCOMPARE(engine.elapsedSeconds(), 0);
+        QVERIFY(!engine.board().at(7, 0).mine);
     }
 
     void a1_question_does_not_start_game() {
-        // Same as above but with Question mark (allowQuestion=true)
         StdRng rng(0);
         GameEngine engine(rng);
         Difficulty d = Difficulty::beginner();
         engine.newGame(d);
         QCOMPARE(engine.status(), GameStatus::Ready);
 
-        // Cycle: Hidden -> Flagged -> Question
-        engine.toggleFlag(0, 0);   // Hidden -> Flagged
-        engine.toggleFlag(0, 0);   // Flagged -> Question
+        engine.toggleFlag(0, 0);
+        engine.toggleFlag(0, 0);
         QCOMPARE(static_cast<int>(engine.board().at(0, 0).state),
                  static_cast<int>(CellState::Question));
 
-        // Game should still be Ready
         QCOMPARE(engine.status(), GameStatus::Ready);
         QCOMPARE(engine.elapsedSeconds(), 0);
 
-        // Reveal a valid cell
         engine.reveal(7, 0);
         QCOMPARE(engine.status(), GameStatus::Playing);
+
+        // Bevisa att skyddet inte förbrukats: nytt spel, flagga+fråga, reveal(7,0)
+        engine.newGame(d);
+        engine.toggleFlag(0, 0);
+        engine.toggleFlag(0, 0);
+        // (0,0) är nu Question — reveal(7,0) ska fortfarande starta spelet
+        engine.reveal(7, 0);
+        QCOMPARE(engine.status(), GameStatus::Playing);
+        QCOMPARE(engine.elapsedSeconds(), 0);
+        QVERIFY(!engine.board().at(7, 0).mine);
     }
 
     // ---- A2 regression: invalid coordinates are no-op, never crash ----
