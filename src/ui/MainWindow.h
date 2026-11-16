@@ -47,6 +47,7 @@ private:
     void mouseReleaseEvent(QMouseEvent*) override;
     void mouseMoveEvent(QMouseEvent*) override;
     void keyPressEvent(QKeyEvent*) override;
+    void focusOutEvent(QFocusEvent*) override;
 
     // Interaktionsmetoder
     void onLeftDown(int col, int row);
@@ -59,17 +60,13 @@ private:
     // Layouthjälp
     int clientW() const;
     int clientH() const;
-    int boardInnerX() const { return BOARD_INNER_X; }
-    int boardInnerY() const { return BOARD_INNER_Y; }
+    int boardInnerX() const { return Theme::BOARD_INNER_X; }
+    int boardInnerY() const { return Theme::BOARD_INNER_Y; }
     Theme::TopPanelLayout topPanelLayout() const;
     int colRowFromPoint(QPoint pt, int& outCol, int& outRow) const;
     bool isOnSmiley(QPoint pos) const;
     bool isOnMenuBar(QPoint pos) const;
     int menuBarHitTest(QPoint pos) const;  // returns 0=Game, 1=Help, -1=none
-
-    // Konstanter (utan Theme-inkludering i header)
-    static constexpr int BOARD_INNER_X = 10;
-    static constexpr int BOARD_INNER_Y = 69;
 
     GameEngine& engine_;
     Settings& settings_;

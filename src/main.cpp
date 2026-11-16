@@ -17,98 +17,55 @@
 #include "ui/MainWindow.h"
 #include "app/Settings.h"
 
-static Difficulty parseDifficulty(const QString &s) {
-    if (s == "intermediate") return Difficulty::intermediate();
-    if (s == "expert") return Difficulty::expert();
-    return Difficulty::beginner();
+static bool parseDifficulty(const QString &s, Difficulty &out) {
+    if (s == "beginner")      { out = Difficulty::beginner();      return true; }
+    if (s == "intermediate")  { out = Difficulty::intermediate();  return true; }
+    if (s == "expert")        { out = Difficulty::expert();        return true; }
+    return false;
 }
+
+// State-validering: inline i main() — "fresh/playing/lost/won".
 
 static void setScreenshotState(GameEngine& engine, const Difficulty& d,
                                 const QString &state, uint32_t seed) {
     engine.newGame(d);
     if (state == "fresh") return;
 
-    // For playing/lost/won: reseeding and replaying
-    {
-        StdRng rng(seed);
-        GameEngine workEngine(rng);
-        workEngine.newGame(d);
-        if (state == "playing") {
-            workEngine.reveal(2, 2);
-            if (workEngine.status() == GameStatus::Playing) {
-                workEngine.reveal(3, 2);
-                workEngine.reveal(2, 3);
-            }
-            if (workEngine.status() == GameStatus::Playing) {
-                workEngine.toggleFlag(0, 0);
-                workEngine.toggleFlag(1, 0);
-            }
-        } else if (state == "lost") {
-            workEngine.reveal(0, 0);
-            if (workEngine.status() == GameStatus::Playing) {
-                const auto& b = workEngine.board();
-                for (int r = 0; r < b.rows(); ++r) {
-                    for (int c = 0; c < b.cols(); ++c) {
-                        if (b.at(c, r).mine) {
-                            workEngine.reveal(c, r);
-                            if (workEngine.status() == GameStatus::Lost) goto done;
-                        }
-                    }
-                }
-            }
-        } else if (state == "won") {
-            workEngine.reveal(0, 0);
-            const auto& b = workEngine.board();
-            for (int r = 0; r < b.rows(); ++r) {
-                for (int c = 0; c < b.cols(); ++c) {
-                    if (!b.at(c, r).mine) {
-                        workEngine.reveal(c, r);
-                    }
-                }
-                if (workEngine.status() == GameStatus::Won) goto done;
-            }
+    // Enkel RNG på stacken — ingen heap-allokering.
+    StdRng rng(seed);
+    if (state == "playing") {
+        engine.reveal(2, 2);
+        if (engine.status() == GameStatus::Playing) {
+            engine.reveal(3, 2);
+            engine.reveal(2, 3);
         }
-        done:;
-    }
-
-    // Now replay the same sequence on the real engine (same seed)
-    {
-        StdRng rng(seed);
-        engine.newGame(d);  // reset with same seed
-        if (state == "playing") {
-            engine.reveal(2, 2);
-            if (engine.status() == GameStatus::Playing) {
-                engine.reveal(3, 2);
-                engine.reveal(2, 3);
-            }
-            if (engine.status() == GameStatus::Playing) {
-                engine.toggleFlag(0, 0);
-                engine.toggleFlag(1, 0);
-            }
-        } else if (state == "lost") {
-            engine.reveal(0, 0);
-            if (engine.status() == GameStatus::Playing) {
-                const auto& b = engine.board();
-                for (int r = 0; r < b.rows(); ++r) {
-                    for (int c = 0; c < b.cols(); ++c) {
-                        if (b.at(c, r).mine) {
-                            engine.reveal(c, r);
-                            if (engine.status() == GameStatus::Lost) return;
-                        }
-                    }
-                }
-            }
-        } else if (state == "won") {
-            engine.reveal(0, 0);
+        if (engine.status() == GameStatus::Playing) {
+            engine.toggleFlag(0, 0);
+            engine.toggleFlag(1, 0);
+        }
+    } else if (state == "lost") {
+        engine.reveal(0, 0);
+        if (engine.status() == GameStatus::Playing) {
             const auto& b = engine.board();
             for (int r = 0; r < b.rows(); ++r) {
                 for (int c = 0; c < b.cols(); ++c) {
-                    if (!b.at(c, r).mine) {
+                    if (b.at(c, r).mine) {
                         engine.reveal(c, r);
+                        if (engine.status() == GameStatus::Lost) return;
                     }
                 }
-                if (engine.status() == GameStatus::Won) return;
             }
+        }
+    } else if (state == "won") {
+        engine.reveal(0, 0);
+        const auto& b = engine.board();
+        for (int r = 0; r < b.rows(); ++r) {
+            for (int c = 0; c < b.cols(); ++c) {
+                if (!b.at(c, r).mine) {
+                    engine.reveal(c, r);
+                }
+            }
+            if (engine.status() == GameStatus::Won) return;
         }
     }
 }
@@ -130,13 +87,11 @@ int main(int argc, char* argv[]) {
     QCommandLineOption difficultyOpt(
         QStringList{"d", "difficulty"},
         "Difficulty: beginner, intermediate, expert.",
-        "difficulty",
-        "beginner");
+        "difficulty");
     QCommandLineOption stateOpt(
         QStringList{"st", "state"},
         "Initial state: fresh, playing, lost, won. Requires --screenshot.",
-        "state",
-        "fresh");
+        "state");
     QCommandLineOption seedOpt(
         QStringList{"seed"},
         "Random seed for deterministic state.",
@@ -149,18 +104,48 @@ int main(int argc, char* argv[]) {
     parser.addOption(seedOpt);
     parser.process(app);
 
-    uint32_t seed = parser.value(seedOpt).toUInt();
-    Difficulty diff = parseDifficulty(parser.value(difficultyOpt));
-    QString state = parser.value(stateOpt);
+    // ---- Validera --difficulty ----
+    if (!parser.value(difficultyOpt).isEmpty()) {
+        Difficulty diff;
+        if (!parseDifficulty(parser.value(difficultyOpt), diff)) {
+            qCritical() << "Felaktigt difficulty-värde:"
+                        << parser.value(difficultyOpt)
+                        << "— ange beginner, intermediate eller expert.";
+            return 2;
+        }
+    }
+
+    // ---- Validera --state ----
+    if (!parser.value(stateOpt).isEmpty()) {
+        const QString& sv = parser.value(stateOpt);
+        if (sv != "fresh" && sv != "playing" && sv != "lost" && sv != "won") {
+            qCritical() << "Felaktigt state-värde:" << sv
+                        << "— ange fresh, playing, lost eller won.";
+            return 2;
+        }
+    }
+
+    // ---- Validera --seed ----
+    bool seedOk = false;
+    uint32_t seed = parser.value(seedOpt).toUInt(&seedOk);
+    if (!seedOk) {
+        qCritical() << "Felaktigt seed-värde:" << parser.value(seedOpt);
+        return 2;
+    }
+
     QString screenshotPath = parser.value(screenshotOpt);
 
     if (!screenshotPath.isEmpty()) {
-        // Screenshot mode: render directly to QImage using renderGame().
+        // Screenshot mode: render direkt till QImage via renderGame().
         Settings::instance();
 
-        auto* rng = new StdRng(seed);
-        GameEngine engine(*rng);
-        setScreenshotState(engine, diff, state, seed);
+        Difficulty diff;
+        parseDifficulty(parser.value(difficultyOpt), diff);
+
+        // RNG på stacken — ingen heap, ingen ägarlek.
+        StdRng rng(seed);
+        GameEngine engine(rng);
+        setScreenshotState(engine, diff, parser.value(stateOpt), seed);
 
         int cw = 16 * diff.cols + 20;
         int ch = 16 * diff.rows + 79;
@@ -169,24 +154,23 @@ int main(int argc, char* argv[]) {
         img.fill(0);
         {
             QPainter p(&img);
-            // OverlayState with no transient state for screenshot
+            // OverlayState utan transient state för skärmbild.
             ::renderGame(p, engine, QSize(cw, ch), OverlayState{});
         }
 
-        bool saved = img.save(screenshotPath);
-        if (!saved) {
-            qWarning() << "Failed to save screenshot to" << screenshotPath;
+        if (!img.save(screenshotPath)) {
+            qCritical() << "Misslyckades att spara skärmbild till:" << screenshotPath;
+            return 1;
         }
-
-        delete rng;
         return 0;
     }
 
-    // Normal GUI mode
+    // Normal GUI-läge
     Settings& settings = Settings::instance();
 
-    auto* rng = new StdRng(seed);
-    GameEngine engine(*rng);
+    // Stack-allocated RNG — ingen heap-pekare.
+    StdRng rng(seed);
+    GameEngine engine(rng);
 
     MainWindow mainWin(engine, settings);
 

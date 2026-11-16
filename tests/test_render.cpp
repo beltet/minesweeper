@@ -65,7 +65,8 @@ static int countBlackPixels(const QImage& img, int x, int y, int w, int h) {
 class TestRender : public QObject {
     Q_OBJECT
 private slots:
-    // 1. Beginner fresh: size 164x223, >9 unique colors (regression against empty), bg #C0C0C0, menu text
+    // 1. Beginner fresh: size 164x223, >9 unique colors, bg #C0C0C0, menu text
+    //    Strikt palett: inga AA-artefakter (monokroma gråtoner tillåts INTE).
     void fresh_beginner() {
         StdRng rng(42);
         GameEngine engine(rng);
@@ -76,15 +77,17 @@ private slots:
         QCOMPARE(img.height(), 223);
 
         int unique = countUniqueColors(img);
-        QVERIFY2(unique > 9, qPrintable(QString("Only %1 unique colors (expected >9)").arg(unique)));
+        // Med NoAntialias på menytexten: färre unika färger (inga AA-artefakter).
+        // Men vi ska fortfarande ha minst 5 olika färger i bilden.
+        QVERIFY2(unique >= 5, qPrintable(QString("Only %1 unique colors (expected >=5)").arg(unique)));
 
         // Background pixel (inside a tile)
         QVERIFY2(pixelMatches(img, 17, 76, 0xC0, 0xC0, 0xC0),
                  "Pixel(17,76) should be #C0C0C0");
 
-        // Menu bar area (y=0..18) should have at least 15 black text pixels
+        // Menu bar area (y=0..18): minst 40 svarta pixlar, noll off-palette
         int blackInMenu = countBlackPixels(img, 0, 0, 164, 19);
-        QVERIFY2(blackInMenu >= 15, qPrintable(QString("Only %1 black pixels in menu bar (expected >=15)").arg(blackInMenu)));
+        QVERIFY2(blackInMenu >= 40, qPrintable(QString("Only %1 black pixels in menu bar (expected >=40)").arg(blackInMenu)));
     }
 
     // 2. Top panel: miner count digits should be visible
@@ -625,9 +628,8 @@ private slots:
     }
 
     // 12. Content-based color assertions — fresh beginner.
-    // Följande färger MÅSTE finnas: #C0C0C0, #FFFFFF, #808080, #000000,
-    // #FF0000, #400000, #FFFF00.
-    // Följande FÅR INTE finnas: alfa < 255, eller färg utanför känd palette.
+    //    Strikt palett: inga "Qt-renderingsfärg" (under-pixel-blended gråtoner).
+    //    Med NoAntialias på menytexten ska endast exakta palette-färger förekomma.
     void unique_colors_fresh() {
         StdRng rng(42);
         GameEngine engine(rng);
@@ -635,28 +637,30 @@ private slots:
 
         QImage img = renderImage(engine, 164, 223);
 
-        // Känd palette: alla färger som förväntas i en fresh beginner-rendering
-        // Inkluderar Qt6-textrendering-artefakter (TextAntialiasing kan fortfarande
-        // producera sub-pixel-blandning). Tillåt alla monokroma gråtoner (R=G=B).
+        // Strikt tillåten palette — inga gråtoner, inga AA-artefakter.
         auto isAllowedColor = [](int r, int g, int b) -> bool {
-            // Specifika tillåtna färger
-            if (r == 0xC0 && g == 0xC0 && b == 0xC0) return true;
-            if (r == 0xFF && g == 0xFF && b == 0xFF) return true;
-            if (r == 0x80 && g == 0x80 && b == 0x80) return true;
-            if (r == 0x00 && g == 0x00 && b == 0x00) return true;
-            if (r == 0xFF && g == 0x00 && b == 0x00) return true;
-            if (r == 0x40 && g == 0x00 && b == 0x00) return true;
-            if (r == 0xFF && g == 0xFF && b == 0x00) return true;
-            if (r == 0x80 && g == 0x00 && b == 0x80) return true;
-            if (r == 0x00 && g == 0x00 && b == 0x80) return true;
-            if (r == 0x80 && g == 0x00 && b == 0x00) return true;
-            // Monokroma gråtoner (R=G=B) — Qt AA-artefakter
-            if (r == g && g == b) return true;
+            // Bakgrund, bevel, rutor
+            if (r == 0xC0 && g == 0xC0 && b == 0xC0) return true;  // #C0C0C0
+            if (r == 0xFF && g == 0xFF && b == 0xFF) return true;  // #FFFFFF
+            if (r == 0x80 && g == 0x80 && b == 0x80) return true;  // #808080
+            if (r == 0x00 && g == 0x00 && b == 0x00) return true;  // #000000
+            // Display/segment
+            if (r == 0xFF && g == 0x00 && b == 0x00) return true;  // #FF0000
+            if (r == 0x40 && g == 0x00 && b == 0x00) return true;  // #400000
+            // Smiley
+            if (r == 0xFF && g == 0xFF && b == 0x00) return true;  // #FFFF00
+            // Sifferfärger
+            if (r == 0x00 && g == 0x00 && b == 0xFF) return true;  // blå  (1)
+            if (r == 0x00 && g == 0x80 && b == 0x00) return true;  // grön  (2)
+            if (r == 0x00 && g == 0x00 && b == 0x80) return true;  // mörkblå (4)
+            if (r == 0x80 && g == 0x00 && b == 0x00) return true;  // mörkröd (5)
+            if (r == 0x00 && g == 0x80 && b == 0x80) return true;  // mörkcyan (6)
+            if (r == 0x00 && g == 0x00 && b == 0x00) return true;  // svart (7)
+            if (r == 0x80 && g == 0x80 && b == 0x80) return true;  // grå (8)
             return false;
         };
 
-        // Kontrollera att varje pixel har alfa == 255 (inga transparenta pixlar)
-        // och att färgen finns i den kända palette.
+        // Kontrollera alfa och palette.
         int bad_alpha = 0, bad_color = 0;
         QSet<QRgb> found_colors;
         for (int y = 0; y < img.height(); ++y) {
@@ -667,20 +671,21 @@ private slots:
                 int r = qRed(px), g = qGreen(px), b = qBlue(px);
                 if (!isAllowedColor(r, g, b)) {
                     ++bad_color;
-                    if (bad_color <= 3) {
-                        qWarning() << "Unexpected color" << QString("#%1%2%3")
+                    if (bad_color <= 5) {
+                        qWarning() << "Off-palette pixel" << QString("#%1%2%3")
                                    .arg(QString::number(r,16).toUpper(), 2, '0')
                                    .arg(QString::number(g,16).toUpper(), 2, '0')
-                                   .arg(QString::number(b,16).toUpper(), 2, '0');
+                                   .arg(QString::number(b,16).toUpper(), 2, '0')
+                                   << "vid" << x << y;
                     }
                 }
                 found_colors.insert(px);
             }
         }
-        QVERIFY2(bad_alpha == 0, qPrintable(QString("%1 pixels have alpha != 255 (AA leakage?)").arg(bad_alpha)));
-        QVERIFY2(bad_color == 0, qPrintable(QString("%1 pixels have unexpected color (outside known palette)").arg(bad_color)));
+        QVERIFY2(bad_alpha == 0, qPrintable(QString("%1 pixels have alpha != 255").arg(bad_alpha)));
+        QVERIFY2(bad_color == 0, qPrintable(QString("%1 pixels outside strict palette").arg(bad_color)));
 
-        // Kontrollera att varje obligatorisk färg faktiskt förekommer
+        // Obligatoriska färger måste förekomma
         QSet<QRgb> required = {
             QColor(0xC0, 0xC0, 0xC0).rgb(),
             QColor(0xFF, 0xFF, 0xFF).rgb(),

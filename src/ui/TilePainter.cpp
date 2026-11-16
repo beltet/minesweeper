@@ -31,27 +31,40 @@ static const unsigned char DIGIT_BITMAPS[9][7] = {
 };
 
 void TilePainter::drawClosedTile(QPainter& p, int x, int y) {
-    // 16x16 upphöjd ruta: 2 px vit överst/vänster, 2 px #808080 nederst/höger, fyllning #C0C0C0
+    // Klipp till 16x16 — inget bevel-rand kan läcka utanför.
+    p.save();
+    p.setClipRect(x, y, 16, 16);
     Bevel::drawTileRaised(p, QRect(x, y, 16, 16));
+    p.restore();
 }
 
 void TilePainter::drawOpenTile(QPainter& p, int x, int y) {
     // 16x16 plan ruta — fyll bakgrund, rita överkant och vänsterkant i grått
+    // Klipp så linjerna inte läcker utanför tile.
+    p.save();
+    p.setClipRect(x, y, 16, 16);
     p.fillRect(x + 1, y + 1, 14, 14, Theme::COLOR_BACKGROUND);
     p.setPen(Theme::COLOR_DARK);
     p.drawLine(x, y, x + 15, y);      // överkant
     p.drawLine(x, y, x, y + 15);      // vänsterkant
+    p.restore();
 }
 
 void TilePainter::drawPressedTile(QPainter& p, int x, int y) {
     // Samma som öppen tom ruta (förhandsvisning)
+    // Klipp så linjerna inte läcker utanför tile.
+    p.save();
+    p.setClipRect(x, y, 16, 16);
     p.fillRect(x + 1, y + 1, 14, 14, Theme::COLOR_BACKGROUND);
     p.setPen(Theme::COLOR_DARK);
     p.drawLine(x, y, x + 15, y);
     p.drawLine(x, y, x, y + 15);
+    p.restore();
 }
 
 void TilePainter::drawFlag(QPainter& p, int x, int y) {
+    p.save();
+    p.setClipRect(x, y, 16, 16);
     // Stång: x=8 (lokal), y=4..11
     p.setPen(Theme::COLOR_BLACK);
     p.drawLine(x + 8, y + 4, x + 8, y + 11);
@@ -71,9 +84,12 @@ void TilePainter::drawFlag(QPainter& p, int x, int y) {
     p.setPen(Theme::COLOR_BLACK);
     for (int dx = 6; dx <= 10; ++dx) p.drawPoint(x + dx, y + 11);
     for (int dx = 5; dx <= 11; ++dx) p.drawPoint(x + dx, y + 12);
+    p.restore();
 }
 
 void TilePainter::drawQuestion(QPainter& p, int x, int y) {
+    p.save();
+    p.setClipRect(x, y, 16, 16);
     // 5x7 matris på (6,4) lokalt
     p.setPen(Theme::COLOR_BLACK);
     for (int row = 0; row < 7; ++row) {
@@ -84,9 +100,12 @@ void TilePainter::drawQuestion(QPainter& p, int x, int y) {
             }
         }
     }
+    p.restore();
 }
 
 void TilePainter::drawMine(QPainter& p, int x, int y, bool exploded) {
+    p.save();
+    p.setClipRect(x, y, 16, 16);
     // Kropp: centrum (8,8), radie 4 → (x-8)²+(y-8)²≤16
     QColor col = exploded ? Theme::COLOR_RED : Theme::COLOR_BLACK;
     p.setPen(col);
@@ -116,20 +135,29 @@ void TilePainter::drawMine(QPainter& p, int x, int y, bool exploded) {
         p.setPen(Theme::COLOR_WHITE);
         p.drawPoint(x + 7, y + 6);
     }
+    p.restore();
 }
 
 void TilePainter::drawWrongFlag(QPainter& p, int x, int y) {
+    p.save();
+    p.setClipRect(x, y, 16, 16);
     // Rött kryss: pixlar (i,i) och (15-i,i) för i=3..12
     p.setPen(Theme::COLOR_RED);
     for (int i = 3; i <= 12; ++i) {
         p.drawPoint(x + i, y + i);
         p.drawPoint(x + 15 - i, y + i);
     }
+    p.restore();
 }
 
 void TilePainter::drawDigit(QPainter& p, int x, int y, unsigned char digit) {
+    p.save();
+    p.setClipRect(x, y, 16, 16);
     // 5x7 matris på (6,5) lokalt, i klassisk färg
-    if (digit == 0 || digit > 8) return;
+    if (digit == 0 || digit > 8) {
+        p.restore();
+        return;
+    }
 
     QColor color = Theme::DIGIT_COLORS[digit];
     p.setPen(color);
@@ -142,4 +170,5 @@ void TilePainter::drawDigit(QPainter& p, int x, int y, unsigned char digit) {
             }
         }
     }
+    p.restore();
 }

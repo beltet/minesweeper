@@ -9,7 +9,6 @@ void GameEngine::newGame(const Difficulty& d) {
     diff_ = d;
     board_.reset(diff_.cols, diff_.rows, diff_.mines);
     status_ = GameStatus::Ready;
-    firstRevealDone_ = false;
     elapsed_ = 0;
     facePressed_ = false;
 }
@@ -47,7 +46,6 @@ void GameEngine::reveal(int col, int row) {
         if (cell.state != CellState::Hidden) return;  // flag/question — no-op
 
         board_.placeMines(rng_, col, row);
-        firstRevealDone_ = true;
         status_ = GameStatus::Playing;
     }
 
@@ -137,9 +135,4 @@ void GameEngine::checkWin() {
         status_ = GameStatus::Won;
         board_.flagAllMines();
     }
-}
-
-void GameEngine::checkLoss() {
-    // checkLoss is called internally after reveal; status_ is already set
-    // to Lost by the reveal path.
 }

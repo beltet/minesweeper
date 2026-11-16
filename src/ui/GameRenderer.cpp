@@ -27,9 +27,12 @@ void renderGame(QPainter& p, const GameEngine& engine, QSize size,
     // === Menyrad (19 px, klassisk Win95-stil) ===
     p.fillRect(0, 0, cw, 19, Theme::COLOR_BACKGROUND);
 
-    // Menytext: pixelSize 11, ej fet, svart penna, TextAntialiasing av (redan satt)
+    // Menytext: pixelSize 11, ej fet, svart penna.
+    // QFont::NoAntialias krävs — TextAntialiasing=false räcker inte;
+    // Qt blandar fortfarande underpixlar utan style-strategin.
     QFont menuFont("Sans", 11);
     menuFont.setBold(false);
+    menuFont.setStyleStrategy(QFont::NoAntialias);
     p.setFont(menuFont);
     p.setPen(Qt::black);
 

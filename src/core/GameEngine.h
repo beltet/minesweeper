@@ -30,14 +30,12 @@ public:
 
 private:
     void checkWin();
-    void checkLoss();
 
     Rng& rng_;
     Difficulty diff_;
     Board board_;
     GameStatus status_ = GameStatus::Ready;
     bool allowQuestion_ = true;
-    bool firstRevealDone_ = false;
     int elapsed_ = 0;
     bool facePressed_ = false;
 };

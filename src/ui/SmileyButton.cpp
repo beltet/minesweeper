@@ -100,8 +100,9 @@ void SmileyButton::drawFace(QPainter& p, int faceX, int faceY, SmileyFace face) 
 }
 
 void SmileyButton::drawButton(QPainter& p, QRect rect, SmileyFace face, bool pressed) {
-    // Knappens inre är (2,2,22,22) — clip till detta
-    // Rama ritas över hela knappen; ansiktet flyttas (1,1) vid pressed.
+    // Klipp så att inget ritas utanför knappens rektangel.
+    p.save();
+    p.setClipRect(rect);
 
     if (pressed) {
         Bevel::drawSunken(p, rect, 2);
@@ -114,16 +115,16 @@ void SmileyButton::drawButton(QPainter& p, QRect rect, SmileyFace face, bool pre
     int fy = rect.y() + Theme::FACE_OFFSET + (pressed ? 1 : 0);
 
     drawFace(p, fx, fy, face);
+
+    p.restore();
 }
 
 void SmileyButton::drawPixel(QPainter& p, int x, int y) {
-    p.setPen(QColor(0, 0, 0));
-    p.setBrush(QColor(0, 0, 0));
-    p.drawRect(x, y, 1, 1);
+    // fillRect istället för drawRect med 1×1 — entydig täckning utan
+    // drawPoint/drawRect-ränder som kan läcka pixlar vid sub-pixel-justering.
+    p.fillRect(x, y, 1, 1, QColor(0, 0, 0));
 }
 
 void SmileyButton::drawRect(QPainter& p, int x, int y, int w, int h) {
-    p.setPen(QColor(0, 0, 0));
-    p.setBrush(QColor(0, 0, 0));
-    p.drawRect(x, y, w, h);
+    p.fillRect(x, y, w, h, QColor(0, 0, 0));
 }

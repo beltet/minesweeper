@@ -7,6 +7,9 @@
   manuellt placerad med `drawPoint`, `drawRect`, `fillRect` eller
   `drawLine` för att efterlikna klassiskt Minesweeper.
 
+- Menytexten ritas med `QFont::NoAntialias` (style strategy) för att
+  garantera pixelrena svarta pixlar — inga sub-pixel-AA-artefakter.
+
 - Specifikationen är inte **pixeljämförd** mot en originalbild. Vissa mått
   är markerade `[osäkrt]` i `UI_SPEC.md` och kan variera mellan Windows-
   versioner (Win95, Win98, XP).
@@ -24,19 +27,27 @@
 - Chord via mittenknapp fungerar; chord via höger+vänster (simultant) är
   en alternativ metod som också stöds.
 
+- Tangentbord: `Space`/`Enter` öppnar fokuserad ruta, `F` flaggar den.
+  Piltangenter flyttar fokus. Fokusmarkeringen döljs när widgeten inte
+  har fokus (`focusOutEvent`).
+
+## Bästa tider
+
+- Bästa tid sparas automatiskt vid vinst (när `GameStatus` övergår till
+  `Won`). Dialogen "Best Times..." visar tider för Beginner, Intermediate
+  och Expert.
+
 ## Anpassade bräden
 
 - Anpassade bräden begränsas till **9–30 kolumner**, **9–24 rader**,
   **1 till area−9** minen. Mindre bräden är inte tillåtna.
+- Minomräknaren i CustomDialog uppdateras dynamiskt baserat på
+  kolumner/rader (`minesMax = cols * rows − 9`).
 
-## Prestanda
+## Timer
 
-- Ingen **ljudsyntes** — inga klikkljud, ingen explosion, ingen vinstsignal.
-- Ingen **bästa-tider-per-svårighetsgrad** utöver enkel lagring.
-  Bästa tider kräver att en vinst registreras korrekt i `Settings` och
-  QSettings. Om `Settings::saveBestTime()` inte kallas vid vinst
-  (beroende på hur spelet avslutas) sparas inte tiden. Verifiera detta
-  i produktion.
+- Timern startar endast vid första giltiga öppning (Ready → Playing).
+  Den startas inte vid chord, flaggning eller menyinteraktion.
 
 ## Skärmbildsläge
 
@@ -44,6 +55,8 @@
   för att nå önskat läge. Sekvensen är fastkodad i `main.cpp` och
   täcker inte alla möjliga spelbanor — vissa seeds kan leda till
   "playing" även om `--state lost` efterfrågas.
+- CLI-validering: okänt `--difficulty` eller `--state` ger exitkod 2
+  med felmeddelande till stderr.
 
 ## Testning
 
@@ -51,3 +64,4 @@
   Interaktionstester använder `QTest::mouseClick` med `qWait(50 ms)`
   mellan händelser för att garantera att Qt:s event loop hinner
   bearbeta klicket.
+- `BUILD_TESTING=OFF` bygger enbart applikationen utan Qt6::Test.

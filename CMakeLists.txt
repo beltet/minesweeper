@@ -7,18 +7,18 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall -Wextra")
 
-find_package(Qt6 REQUIRED COMPONENTS Widgets Test)
+find_package(Qt6 REQUIRED COMPONENTS Widgets)
 
 qt_standard_project_setup()
 
-# ---- Core library (Qt-free, but we link Qt6::Core so Qt users get it transitively) ----
+# ---- Core library (Qt-free, stdlib only) ----
 add_library(minesweeper_core STATIC
     src/core/Difficulty.cpp
     src/core/Board.cpp
     src/core/GameEngine.cpp
 )
 target_include_directories(minesweeper_core PUBLIC src/core)
-# No Qt linkage on core — kept header-only + stdlib only
+# Core är helt fri från Qt — ingen länkning behövs.
 
 # ---- UI library ----
 add_library(minesweeper_ui STATIC
@@ -49,6 +49,10 @@ add_executable(minesweeper
 )
 target_link_libraries(minesweeper PRIVATE Qt6::Widgets minesweeper_core minesweeper_ui)
 
-# ---- Tests ----
-enable_testing()
-add_subdirectory(tests)
+# ---- Tests (kräver Qt6::Test) ----
+option(BUILD_TESTING "Build unit tests" ON)
+if(BUILD_TESTING)
+    find_package(Qt6 REQUIRED COMPONENTS Test)
+    enable_testing()
+    add_subdirectory(tests)
+endif()

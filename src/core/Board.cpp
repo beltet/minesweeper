@@ -3,8 +3,22 @@
 #include <algorithm>
 #include <numeric>
 #include <cassert>
+#include <cmath>
 
 void Board::reset(int cols, int rows, int mines) {
+    // Skydda mot overflow i cols*rows (kan ske med trasiga QSettings-värden).
+    if (cols < 0 || rows < 0 || mines < 0) {
+        cols_ = rows_ = mines_ = 0;
+        cells_.clear();
+        return;
+    }
+    // Kolla overflow: cols * rows <= INT_MAX och <= 900 (max 30*24).
+    static constexpr int MAX_AREA = 900;  // 30 × 24
+    if (static_cast<long long>(cols) * rows > MAX_AREA) {
+        cols_ = rows_ = mines_ = 0;
+        cells_.clear();
+        return;
+    }
     cols_ = cols;
     rows_ = rows;
     mines_ = mines;
@@ -21,7 +35,6 @@ void Board::placeMines(Rng& rng, int safeCol, int safeRow) {
     // If not enough unprotected cells remain, protect only (safeCol,safeRow).
     std::vector<bool> protected_(cols_ * rows_, false);
     protected_[safeRow * cols_ + safeCol] = true;  // always protect center
-    bool fullProtection = true;
 
     {
         std::vector<bool> fullProt(cols_ * rows_, false);

@@ -15,7 +15,7 @@ constexpr int TILE_STICKY = 2;   // stängd ruta: upphöjd kant
 // Toppanel
 constexpr int TOPBAR_X = 7;
 constexpr int TOPBAR_Y = 26;
-constexpr int TOPBAR_W = 150;    // kommer sättas dynamiskt i BoardWidget
+constexpr int TOPBAR_W = 150;    // reservvärde; används ej — bredden beräknas per layout
 constexpr int TOPBAR_H = 34;
 constexpr int TOPBAR_INNER_X = 9;
 constexpr int TOPBAR_INNER_Y = 28;

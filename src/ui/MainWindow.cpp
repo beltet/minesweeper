@@ -26,6 +26,14 @@ MainWindow::MainWindow(GameEngine& engine, Settings& settings, QWidget* parent)
         if (engine_.status() == GameStatus::Playing) {
             engine_.tick();
             update();
+        } else if (engine_.status() == GameStatus::Won) {
+            // Spara bästa tid vid vinst
+            settings_.saveBestTime(engine_.difficulty().cols,
+                                   engine_.difficulty().rows,
+                                   engine_.difficulty().mines,
+                                   engine_.elapsedSeconds());
+            timer_->stop();
+            update();
         }
     });
 
@@ -124,10 +132,11 @@ void MainWindow::setupMenus() {
 }
 
 void MainWindow::updateDifficultyRadioButtons() {
+    // Jämför HELA Difficulty (inkl. minantal), inte bara dimensioner.
     Difficulty d = settings_.difficulty();
-    radioBeginner_->setChecked(d.cols == 9 && d.rows == 9);
-    radioIntermediate_->setChecked(d.cols == 16 && d.rows == 16);
-    radioExpert_->setChecked(d.cols == 30 && d.rows == 16);
+    radioBeginner_->setChecked(d == Difficulty::beginner());
+    radioIntermediate_->setChecked(d == Difficulty::intermediate());
+    radioExpert_->setChecked(d == Difficulty::expert());
 }
 
 void MainWindow::newGame() {
@@ -136,6 +145,7 @@ void MainWindow::newGame() {
     mouse_ = {};
     chordPreviewCells_.clear();
     openMenu_ = -1;
+    focusPos_ = QPoint(0, 0);   // Återställ fokus till (0,0)
     update();
 }
 
@@ -187,14 +197,27 @@ void MainWindow::toggleMarks(bool checked) {
 }
 
 void MainWindow::showBestTimes() {
-    Difficulty d = settings_.difficulty();
-    QString best = settings_.bestTime(d.cols, d.rows, d.mines);
-    if (best.isEmpty()) {
+    QString msg;
+    bool hasAny = false;
+
+    auto addEntry = [&](const Difficulty& d, const QString& label) {
+        QString t = settings_.bestTimeForDifficulty(d);
+        if (!t.isEmpty()) {
+            msg += QString("%1: %2\n").arg(label, t);
+            hasAny = true;
+        }
+    };
+
+    addEntry(Difficulty::beginner(), "Beginner");
+    addEntry(Difficulty::intermediate(), "Intermediate");
+    addEntry(Difficulty::expert(), "Expert");
+
+    if (!hasAny) {
         QMessageBox::information(this, "Best Times",
-            "No best times saved for this level.");
+            "No best times saved.");
     } else {
         QMessageBox::information(this, "Best Times",
-            QString("Best time: %1").arg(best));
+            QString("Best Times\n\n%1").arg(msg.trimmed()));
     }
 }
 
@@ -236,6 +259,7 @@ int MainWindow::menuBarHitTest(QPoint pos) const {
     if (!isOnMenuBar(pos)) return -1;
 
     QFont menuFont("Sans", 11);
+    menuFont.setStyleStrategy(QFont::NoAntialias);
     QFontMetrics fm(menuFont);
     int gameX = 4;
     int gameW = fm.horizontalAdvance("Game");
@@ -648,6 +672,7 @@ void MainWindow::keyPressEvent(QKeyEvent* ev) {
             if (engine_.status() == GameStatus::Playing) timer_->start();
             else { timer_->stop(); }
         }
+        update();  // Rita slutläget omedelbart
         return;
     } else if (ev->key() == Qt::Key_F) {
         int col = focusPos_.x();
@@ -660,4 +685,10 @@ void MainWindow::keyPressEvent(QKeyEvent* ev) {
     }
 
     QWidget::keyPressEvent(ev);
+}
+
+void MainWindow::focusOutEvent(QFocusEvent*) {
+    // Dölj fokusmarkering när widgeten inte har fokus
+    focusVisible_ = false;
+    update();
 }

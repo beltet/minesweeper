@@ -132,10 +132,10 @@ private slots:
                 }
             }
 
-            QVERIFY2(changed.size() >= expectedCount,
+            QVERIFY2(static_cast<int>(changed.size()) >= expectedCount,
                      qPrintable(QString("Flood-fill changed %1 cells, expected at least %2")
                                 .arg(changed.size()).arg(expectedCount)));
-            QVERIFY(changed.size() > 1);
+            QVERIFY(static_cast<int>(changed.size()) > 1);
         }
     }
 

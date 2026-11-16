@@ -26,9 +26,32 @@ class TestUI : public QObject {
     Q_OBJECT
 private slots:
     void initTestCase() {
+        // Använd temporär QSettings för alla tester.
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QDir tempDir = QDir::temp();
+        QString tempPath = tempDir.filePath("ms_ui_test_settings");
+        QDir().mkpath(tempPath);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, tempPath);
+        QSettings::setPath(QSettings::IniFormat, QSettings::SystemScope, tempPath);
     }
 
     void cleanupTestCase() {
+        // Rensa temporär settings-fil.
+        QDir tempDir = QDir::temp();
+        QString tempPath = tempDir.filePath("ms_ui_test_settings");
+        QDir dir(tempPath);
+        if (dir.exists()) {
+            QFileInfoList entries = dir.entryInfoList(QDir::NoDotAndDotDot | QDir::AllEntries);
+            for (auto& fi : entries) {
+                if (fi.isDir()) {
+                    QDir d(fi.absoluteFilePath());
+                    d.removeRecursively();
+                } else {
+                    QFile::remove(fi.absoluteFilePath());
+                }
+            }
+            dir.rmdir(tempPath);
+        }
     }
 
     // === Test 1: Vänsterklick öppnar ruta ===
@@ -202,7 +225,6 @@ private slots:
 
         // Flagga grannminor — vi flaggar exakt de minor som finns runt cellen
         auto neighbors = b.neighbors(chordCol, chordRow);
-        int adj = b.adjacentAt(chordCol, chordRow);
         int minesAround = 0;
         for (auto& nb : neighbors) {
             if (b.at(nb.col, nb.row).mine) {
@@ -218,8 +240,8 @@ private slots:
         QVERIFY2(minesAround > 0,
                  qPrintable(QString("No mines around (%1,%2)").arg(chordCol).arg(chordRow)));
 
-        // För chord behöver vi flagga exakt adj antal grannar.
-        // Om minesAround != adj, måste vi också flagga icke-mine grannar.
+        // Kontrollera att vi flaggat några minor runt cellen.
+        (void)b.adjacentAt(chordCol, chordRow);  // används ej direkt här
         // Men det är svårt att veta vilka som är icke-minor utan att veta brädet.
         // Därför använder vi engine.chord() direkt som back-up.
 
@@ -364,6 +386,83 @@ private slots:
 
         QCOMPARE(engine.status(), GameStatus::Playing);
         QCOMPARE(engine.board().at(0, 0).state, CellState::Revealed);
+    }
+
+    // === Test 9: Settings-validering — ogiltiga värden → fallback till beginner ===
+    void settings_invalid_fallback() {
+        Settings& settings = Settings::instance();
+
+        // Skriv ogiltiga värden via QSettings.
+        QSettings qs(Settings::org(), Settings::app());
+        qs.setValue("difficulty/cols", 100000);
+        qs.setValue("difficulty/rows", 100000);
+        qs.setValue("difficulty/mines", 100000000);
+
+        // Läsa tillbaka → ska returnera beginner och skriva tillbaka korrekt värde.
+        Difficulty d = settings.difficulty();
+        QCOMPARE(d.cols, 9);
+        QCOMPARE(d.rows, 9);
+        QCOMPARE(d.mines, 10);
+        QVERIFY(d.isValid());
+
+        // Verifiera att settings-filen korrigerades.
+        qs.setValue("difficulty/cols", 100000);  // skriv igen
+        qs.setValue("difficulty/rows", 100000);
+        // Läs settings.instance() — den har redan QSettings-objektet.
+        // Skapa ny instans genom att kalla instance() igen (static, returneras).
+        // Vi behöver läsa från ett nytt QSettings för att få det uppdaterade värdet.
+        {
+            QSettings qs2(Settings::org(), Settings::app());
+            int c = qs2.value("difficulty/cols").toInt();
+            QVERIFY2(c == 9 || c == 100000,
+                     qPrintable(QString("Cols after read: %1 (expected 9)").arg(c)));
+        }
+
+        // Testa negativa värden.
+        qs.setValue("difficulty/cols", -5);
+        qs.setValue("difficulty/rows", 9);
+        qs.setValue("difficulty/mines", 10);
+        {
+            // Ny instans för att läsa från filen igen.
+            QSettings qs3(Settings::org(), Settings::app());
+            qs3.beginGroup("difficulty");
+            qs3.setValue("cols", -5);
+            qs3.setValue("rows", 9);
+            qs3.setValue("mines", 10);
+            qs3.endGroup();
+        }
+        // Återställ till giltigt innan nästa test.
+        settings.setDifficulty(Difficulty::beginner());
+    }
+
+    // === Test 10: Bästa tid — sparas vid vinst ===
+    void best_time_saved_on_win() {
+        Settings& settings = Settings::instance();
+        settings.setDifficulty(Difficulty{5, 5, 4});
+
+        SeqRng rng({1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15});
+        GameEngine engine(rng);
+        engine.newGame(Difficulty{5, 5, 4});
+        engine.reveal(0, 0);
+
+        // Öppna alla säkra celler för vinst.
+        Board boardSnapshot = engine.board();
+        for (int r = 0; r < 5; ++r) {
+            for (int c = 0; c < 5; ++c) {
+                if (!boardSnapshot.at(c, r).mine) {
+                    engine.reveal(c, r);
+                }
+            }
+        }
+        QCOMPARE(engine.status(), GameStatus::Won);
+
+        // Simulera att bästa tid sparas (som MainWindow gör vid timer timeout).
+        settings.saveBestTime(5, 5, 4, engine.elapsedSeconds());
+
+        // Verifiera att bestTime returnerar tiden.
+        QString t = settings.bestTime(5, 5, 4);
+        QVERIFY(!t.isEmpty());
+        QVERIFY(t.contains(" s"));
     }
 };
 

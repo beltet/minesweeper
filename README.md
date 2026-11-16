@@ -19,6 +19,13 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j$(nproc)
 ```
 
+### Bygg utan tester
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+cmake --build build -j$(nproc)
+```
+
 ## Kör
 
 ```bash
@@ -62,6 +69,13 @@ Tillåtna värden:
 | F                           | Flaggar fokuserad ruta              |
 | Meny → Game → Beginner/...    | Byter svårighet, nytt spel           |
 | Meny → Game → Marks (?)       | Vänder marks-flaggan                |
+| Meny → Game → Best Times...   | Visar bästa tider per svårighetsgrad |
+| Meny (menyrad klickbar)       | Klick på "Game"/"Help" öppnar meny    |
+
+## Bästa tider
+
+Bästa tid sparas automatiskt när ett spel vinner (status → Won).
+"Best Times..." visar tider för Beginner, Intermediate och Expert.
 
 ## Fönsterstorlekar
 
@@ -73,16 +87,25 @@ Expert    | 30       | 16    | 99    | 500 × 335
 
 Formel: `width = 16 × cols + 20`, `height = 16 × rows + 79`.
 
+## Anpassade bräden
+
+Custom-dialogens minområde: `1..(cols × rows − 9)` (minst 9 skyddsceller kring första klick).
+
+## Timer
+
+Timern startar endast vid första giltiga öppning (Ready → Playing).
+Stannar vid förlust eller vinst.
+
 ## Arkitektur
 
 ```
 src/
-  core/       Qt-fri spelmotor
+  core/       Qt-fri spelmotor (header-only stdlib)
     Difficulty.cpp/h    Svårighetsgrader (9×9×10, 16×16×40, 30×16×99)
     Rng.h               RNG-abstraktion (StdRng, SeqRng)
     Board.cpp/h         Rutnät med minor, granntell, flaggor
     GameEngine.cpp/h    Spelstatus, first-click-skydd, chord, timer
-  ui/           Rendering och UI
+  ui/           Rendering och UI (länkar Qt6::Widgets)
     Theme.h             Alla mått och färger (en källa)
     Bevel.cpp/h         Win95-bevel-ramar
     DigitDisplay.cpp/h  7-segment display (000–999)
