@@ -16,6 +16,7 @@
  */
 struct OverlayState {
     bool facePressed = false;              // smiley nedtryckt
+    bool smileyPressed = false;            // särskilt smiley-tryck (ej chord-gest)
     int pressedCol = -1, pressedRow = -1;  // ruta nedtryckt med vänster knapp (-1 = ingen)
     std::vector<Pos> chordPreview;         // rutor som förhandsvisas vid chord
     int focusCol = -1, focusRow = -1;      // tangentbordsfokus (-1 = ingen)

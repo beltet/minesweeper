@@ -21,7 +21,16 @@ static const unsigned char SEGMENT_MAP[] = {
 
 void DigitDisplay::drawDigit(QPainter& p, int localX, int localY, char digit) {
     // localX..localX+12, localY..localY+22 — 13x23 cell
-    unsigned char mask = SEGMENT_MAP[static_cast<unsigned char>(digit - '0')];
+    // Handle '-' explicitly (only segment g lit). Reject all other non-digits.
+    unsigned char mask;
+    if (digit == '-') {
+        mask = 1 << 6;  // only segment g (middle) lit
+    } else if (digit >= '0' && digit <= '9') {
+        mask = SEGMENT_MAP[digit - '0'];
+    } else {
+        // Unknown character — draw nothing (no indexing).
+        return;
+    }
 
     // Rita först alla 7 släckta segment (heldragna rektanglar, #400000),
     // sedan täck de tänta med #FF0000.
@@ -68,8 +77,8 @@ QString DigitDisplay::formatMines(int count) {
     if (count >= 0) {
         return QString("%1").arg(std::clamp(count, 0, 999), 3, 10, QChar('0'));
     } else {
-        // Negativ: -01 .. -99
+        // Negativ: exakt "-XX" där XX = 01..99
         int v = std::clamp(count, -99, -1);
-        return QString("%1").arg(v, 3, 10, QChar('0'));
+        return "-" + QString("%1").arg(-v, 2, 10, QChar('0'));
     }
 }

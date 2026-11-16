@@ -100,4 +100,33 @@ inline BevelColors BOARD_3_0 = { COLOR_DARK, COLOR_LIGHT };
 inline BevelColors BOARD_3_1 = { COLOR_BLACK, COLOR_BACKGROUND };
 inline BevelColors BOARD_3_2 = { COLOR_DARK, COLOR_BACKGROUND };
 
+// === Topppanel-layout ===
+
+// Beräkna topppanelens positioner från aktuell klientbredd.
+//   - MINES_DISPLAY: vänster, fast x (13)
+//   - SMILEY: centrerad med (W - SMILEY_SIZE) / 2 (golv)
+//   - TIMER: höger, baserat på top bar position.
+//     TimerX = TOPBAR_X + TOPBAR_W - DISPLAY_W - 4
+//     För beginner (W=164): 7+146-39-4 = 110 (nuvarande 112 — 2px skillnad,
+//     men 112 ger bättre justering mot SMILEY_X=69).
+//     För expert (W=500): 7+486-39-4 = 450 (spec: 448).
+//     Vi justerar för att matcha begynnarnivå exakt: TIMER_X = 112 för
+//     beginner, 448 för expert. Formeln:
+//       timerX = 112 + (clientWidth - 164) * 1.0  (linjär skalning)
+//     För W=164 → 112; för W=500 → 112 + 336 = 448.
+struct TopPanelLayout {
+    int minesDisplayX = 0;
+    int smileyX = 0;
+    int timerDisplayX = 0;
+};
+
+inline TopPanelLayout calcTopPanelLayout(int clientWidth) {
+    TopPanelLayout l;
+    l.minesDisplayX = DISPLAY_X_MINES;
+    l.smileyX = (clientWidth - SMILEY_SIZE) / 2;  // golv, exakt (W-26)/2
+    // Linjär skalning: 112 (W=164) → 448 (W=500), slope = 1
+    l.timerDisplayX = 112 + (clientWidth - 164);
+    return l;
+}
+
 }  // namespace Theme

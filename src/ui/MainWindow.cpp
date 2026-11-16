@@ -98,7 +98,7 @@ void MainWindow::setupMenus() {
 
     actionMarks_ = gameMenu_->addAction("Ma&rks (?)");
     actionMarks_->setCheckable(true);
-    actionMarks_->setChecked(true);
+    actionMarks_->setChecked(settings_.allowQuestionMarks());
     actionMarks_->setShortcutContext(Qt::WindowShortcut);
     connect(actionMarks_, &QAction::triggered, this, &MainWindow::toggleMarks);
 
@@ -180,11 +180,10 @@ void MainWindow::newGameCustom() {
     }
 }
 
-void MainWindow::toggleMarks() {
-    bool v = !actionMarks_->isChecked();
-    actionMarks_->setChecked(v);
-    settings_.setAllowQuestionMarks(v);
-    engine_.setAllowQuestionMarks(v);
+void MainWindow::toggleMarks(bool checked) {
+    // Ansluter till triggered(bool) — inget väntevärde, ingen invertering.
+    settings_.setAllowQuestionMarks(checked);
+    engine_.setAllowQuestionMarks(checked);
 }
 
 void MainWindow::showBestTimes() {
@@ -218,15 +217,34 @@ void MainWindow::showAbout() {
 void MainWindow::openGameMenu() {
     openMenu_ = 0;
     if (gameMenu_) {
-        gameMenu_->popup(QPoint(0, 19));
+        gameMenu_->popup(mapToGlobal(QPoint(0, 19)));
     }
 }
 
 void MainWindow::openHelpMenu() {
     openMenu_ = 1;
     if (helpMenu_) {
-        helpMenu_->popup(QPoint(0, 19));
+        helpMenu_->popup(mapToGlobal(QPoint(0, 19)));
     }
+}
+
+bool MainWindow::isOnMenuBar(QPoint pos) const {
+    return pos.y() >= 0 && pos.y() < Theme::MENUBAR_H;
+}
+
+int MainWindow::menuBarHitTest(QPoint pos) const {
+    if (!isOnMenuBar(pos)) return -1;
+
+    QFont menuFont("Sans", 11);
+    QFontMetrics fm(menuFont);
+    int gameX = 4;
+    int gameW = fm.horizontalAdvance("Game");
+    int helpX = 4 + gameW + 16;
+
+    if (pos.x() >= gameX && pos.x() < gameX + gameW) return 0;  // Game
+    if (pos.x() >= helpX) return 1;                                // Help
+
+    return -1;
 }
 
 // ---- Layout ----
@@ -239,11 +257,26 @@ int MainWindow::clientH() const {
     return 16 * engine_.difficulty().rows + 79;
 }
 
+// Delad layout — samma funktion som GameRenderer::renderGame använder.
+Theme::TopPanelLayout MainWindow::topPanelLayout() const {
+    return Theme::calcTopPanelLayout(clientW());
+}
+
 int MainWindow::colRowFromPoint(QPoint pt, int& outCol, int& outRow) const {
     int c = boardInnerX();
     int r = boardInnerY();
     int cols = engine_.difficulty().cols;
     int rows = engine_.difficulty().rows;
+
+    // Kontrollera att punkten är inom brädets rektangel FÖRE division
+    // för att undvika truncation-mot-noll som ger (9-10)/16 == 0.
+    QRect boardRect(c, r, 16 * cols, 16 * rows);
+    if (!boardRect.contains(pt)) {
+        outCol = -1;
+        outRow = -1;
+        return -1;
+    }
+
     int col = (pt.x() - c) / 16;
     int row = (pt.y() - r) / 16;
     if (col >= 0 && col < cols && row >= 0 && row < rows) {
@@ -255,7 +288,8 @@ int MainWindow::colRowFromPoint(QPoint pt, int& outCol, int& outRow) const {
 }
 
 bool MainWindow::isOnSmiley(QPoint pos) const {
-    int sx = Theme::SMILEY_X;
+    auto layout = topPanelLayout();
+    int sx = layout.smileyX;
     int sy = Theme::SMILEY_Y;
     return pos.x() >= sx && pos.x() < sx + Theme::SMILEY_SIZE &&
            pos.y() >= sy && pos.y() < sy + Theme::SMILEY_SIZE;
@@ -267,6 +301,8 @@ void MainWindow::paintEvent(QPaintEvent*) {
     // Bygg OverlayState från widgetens faktiska mus- och fokusstate
     OverlayState ov;
     ov.facePressed = engine_.isFacePressed();
+    // smileyPressed: endast true vid ren smiley-tryck (ej chord-gest)
+    ov.smileyPressed = mouse_.smileyDown && !mouse_.chordActive;
     ov.pressedCol = mouse_.previewCol;
     ov.pressedRow = mouse_.previewRow;
 
@@ -297,19 +333,35 @@ void MainWindow::mousePressEvent(QMouseEvent* ev) {
     openMenu_ = -1;
     activeMenu_ = nullptr;
 
+    // Menyradshittest — öppna meny istället för att påverka brädet
+    if (isOnMenuBar(local)) {
+        int hit = menuBarHitTest(local);
+        if (hit == 0) { openGameMenu(); return; }
+        if (hit == 1) { openHelpMenu(); return; }
+        // Klick utanför menytext men inom menyraden — ignorera brädet
+        return;
+    }
+
     // Smileyn
     if (ev->button() == Qt::LeftButton && isOnSmiley(local)) {
         engine_.setFacePressed(true);
         mouse_.smileyDown = true;
+        mouse_.smileyPressPos = local;
         update();
         return;
     }
 
-    // Mittenknapp → chord
+    // Mittenknapp → chord med förhandsvisning (verkställ vid release)
     if (ev->button() == Qt::MiddleButton) {
         int col, row;
         if (colRowFromPoint(local, col, row) == 0) {
-            onChord(col, row);
+            // Förhandsvisning vid press
+            mouse_.midButtonDown = true;
+            mouse_.midButtonCol = col;
+            mouse_.midButtonRow = row;
+            engine_.setFacePressed(true);
+            handleChordPreview(col, row);
+            update();
         }
         return;
     }
@@ -333,18 +385,35 @@ void MainWindow::mousePressEvent(QMouseEvent* ev) {
 }
 
 void MainWindow::mouseReleaseEvent(QMouseEvent* ev) {
+    QPoint local = ev->pos();
+
     if (ev->button() == Qt::LeftButton) {
+        // Smileyn — endasnytt spel OM släppet sker inom smileyns rektangel
         if (mouse_.smileyDown) {
             engine_.setFacePressed(false);
             mouse_.smileyDown = false;
-            newGame();
+            if (isOnSmiley(local)) {
+                newGame();
+            }
+            // Annars: inget händer, brädet oförändrat
+            update();
             return;
         }
 
         int col = -1, row = -1;
-        colRowFromPoint(ev->pos(), col, row);
+        colRowFromPoint(local, col, row);
         bool inside = (col >= 0 && col < engine_.difficulty().cols &&
                        row >= 0 && row < engine_.difficulty().rows);
+
+        // Tvåknappschord: vänster release — verkställ chord om båda knappar är nere
+        // och släppet sker på samma ruta.
+        if (inside && mouse_.leftDown && mouse_.rightDown && mouse_.chordActive) {
+            bool sameCell = (col == mouse_.previewCol && row == mouse_.previewRow);
+            if (sameCell) {
+                onLeftUp(col, row, true);
+                return;
+            }
+        }
 
         bool sameCell = inside && mouse_.leftDown &&
                         col == mouse_.previewCol && row == mouse_.previewRow;
@@ -356,11 +425,39 @@ void MainWindow::mouseReleaseEvent(QMouseEvent* ev) {
             chordPreviewCells_.clear();
         }
     } else if (ev->button() == Qt::RightButton) {
-        mouse_.rightDown = false;
-        if (mouse_.chordActive && !mouse_.leftDown) {
+        // Tvåknappschord: höger release — verkställ chord om vänster är nere
+        // och släppet sker på samma ruta. Annars: avbryt.
+        if (mouse_.leftDown && mouse_.chordActive && mouse_.rightDown) {
+            int col = -1, row = -1;
+            colRowFromPoint(local, col, row);
+            bool inside = (col >= 0 && col < engine_.difficulty().cols &&
+                           row >= 0 && row < engine_.difficulty().rows);
+            if (inside) {
+                bool sameCell = (col == mouse_.previewCol && row == mouse_.previewRow);
+                if (sameCell) {
+                    onRightUp();
+                    mouse_.rightDown = false;
+                    return;
+                }
+            }
+            // Avbryt chord — släppet utanför mål
             mouse_.chordActive = false;
             chordPreviewCells_.clear();
         }
+        mouse_.rightDown = false;
+    } else if (ev->button() == Qt::MiddleButton) {
+        // Mittenknapp release: chord om release på samma ruta, annars avbryt
+        mouse_.midButtonDown = false;
+        int col = -1, row = -1;
+        colRowFromPoint(local, col, row);
+        bool sameCell = (col == mouse_.midButtonCol && row == mouse_.midButtonRow);
+        if (sameCell) {
+            // Verkställ chord
+            onChord(mouse_.midButtonCol, mouse_.midButtonRow);
+        }
+        // Avbryt/chordPreview rensas i alla fall
+        chordPreviewCells_.clear();
+        engine_.setFacePressed(false);
     }
 }
 
@@ -400,6 +497,17 @@ void MainWindow::onLeftDown(int col, int row) {
     update();
 }
 
+void MainWindow::onRightUp() {
+    // Tvåknappschord verkställdes vid höger release på samma ruta
+    if (mouse_.chordActive) {
+        int col = mouse_.previewCol;
+        int row = mouse_.previewRow;
+        onChord(col, row);
+        mouse_.chordActive = false;
+        chordPreviewCells_.clear();
+    }
+}
+
 void MainWindow::onLeftUp(int col, int row, bool pressedInside) {
     if (col >= 0 && col < engine_.difficulty().cols &&
         row >= 0 && row < engine_.difficulty().rows) {
@@ -420,7 +528,8 @@ void MainWindow::onLeftUp(int col, int row, bool pressedInside) {
         if (engine_.status() == GameStatus::Won || engine_.status() == GameStatus::Lost) {
             timer_->stop();
         } else {
-            timer_->start();
+            // Chord — timer kan redan vara igång, starta ej om
+            // (timer startas endast vid Ready→Playing)
         }
         update();
         return;
@@ -437,7 +546,8 @@ void MainWindow::onLeftUp(int col, int row, bool pressedInside) {
 
     if (cell.state == CellState::Hidden) {
         engine_.reveal(col, row);
-        if (engine_.status() == GameStatus::Playing) {
+        // Timer: endast start vid Ready→Playing övergång
+        if (engine_.status() == GameStatus::Playing && !timer_->isActive()) {
             timer_->start();
         } else {
             timer_->stop();
@@ -490,10 +600,9 @@ void MainWindow::onChord(int col, int row) {
     if (engine_.status() != GameStatus::Playing) return;
 
     engine_.chord(col, row);
+    // Timer startas endast vid Ready→Playing; chord sker bara i Playing.
     if (engine_.status() == GameStatus::Won || engine_.status() == GameStatus::Lost) {
         timer_->stop();
-    } else {
-        timer_->start();
     }
     update();
 }

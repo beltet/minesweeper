@@ -14,6 +14,7 @@ public:
 
 private slots:
     void onAccept();
+    void updateMinesRange();
 
 private:
     QSpinBox* colsSpin_;

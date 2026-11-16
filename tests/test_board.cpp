@@ -29,7 +29,15 @@ private slots:
         Board b;
         b.reset(9, 9, 10);
         b.placeMines(rng, 4, 4);
-        QCOMPARE(b.mineCount(), 10);
+
+        // Räkna minor genom att iterera at().mine, inte från mineCount().
+        int mineCountIterated = 0;
+        for (int r = 0; r < 9; ++r) {
+            for (int c = 0; c < 9; ++c) {
+                if (b.at(c, r).mine) ++mineCountIterated;
+            }
+        }
+        QCOMPARE(mineCountIterated, 10);
     }
 
     void placeMines_noMineInSafeZone() {
@@ -58,12 +66,11 @@ private slots:
             }
         }
 
+        // Kontrollera adjacent för ALLA celler (inklusive minor).
         for (int r = 0; r < 9; ++r) {
             for (int c = 0; c < 9; ++c) {
-                if (!b.at(c, r).mine) {
-                    int expected = naiveAdjacentCount(cellCopy, 9, 9, c, r);
-                    QCOMPARE(static_cast<int>(b.adjacentAt(c, r)), expected);
-                }
+                int expected = naiveAdjacentCount(cellCopy, 9, 9, c, r);
+                QCOMPARE(static_cast<int>(b.adjacentAt(c, r)), expected);
             }
         }
     }
@@ -91,7 +98,43 @@ private slots:
         b.placeMines(rng, 0, 0);
 
         auto changed = b.reveal(0, 0);
+
+        // Om (0,0) har adjacent==0 ska flood-fill ge fler än en ruta.
+        // Jämför mot en oberoende beräknad förväntad mängd:
+        // (0,0) + alla angränsande 0-celler + deras 0-grannar (komponent + rand).
         if (b.at(0, 0).adjacent == 0) {
+            // Oberoende BFS för att beräkna förväntat antal
+            std::vector<Pos> expectedQueue;
+            expectedQueue.push_back({0, 0});
+            std::vector<bool> visited(5 * 5, false);
+            visited[0 * 5 + 0] = true;
+            int expectedCount = 0;
+
+            while (!expectedQueue.empty()) {
+                Pos cur = expectedQueue.back();
+                expectedQueue.pop_back();
+                ++expectedCount;
+
+                // Expandera till grannar
+                for (int dr = -1; dr <= 1; ++dr) {
+                    for (int dc = -1; dc <= 1; ++dc) {
+                        if (dr == 0 && dc == 0) continue;
+                        int nc = cur.col + dc;
+                        int nr = cur.row + dr;
+                        if (nc >= 0 && nc < 5 && nr >= 0 && nr < 5) {
+                            int nidx = nr * 5 + nc;
+                            if (!visited[nidx] && !b.at(nc, nr).mine && b.at(nc, nr).adjacent == 0) {
+                                visited[nidx] = true;
+                                expectedQueue.push_back({nc, nr});
+                            }
+                        }
+                    }
+                }
+            }
+
+            QVERIFY2(changed.size() >= expectedCount,
+                     qPrintable(QString("Flood-fill changed %1 cells, expected at least %2")
+                                .arg(changed.size()).arg(expectedCount)));
             QVERIFY(changed.size() > 1);
         }
     }

@@ -48,6 +48,28 @@ CustomDialog::CustomDialog(QWidget* parent)
 
     connect(btns, &QDialogButtonBox::accepted, this, &CustomDialog::onAccept);
     connect(btns, &QDialogButtonBox::rejected, this, &QDialog::reject);
+
+    // Koppla changes på cols/rows till mines max-värde
+    connect(colsSpin_, qOverload<int>(&QSpinBox::valueChanged),
+            this, &CustomDialog::updateMinesRange);
+    connect(rowsSpin_, qOverload<int>(&QSpinBox::valueChanged),
+            this, &CustomDialog::updateMinesRange);
+
+    // Initialisering
+    updateMinesRange();
+}
+
+void CustomDialog::updateMinesRange() {
+    int cols = colsSpin_->value();
+    int rows = rowsSpin_->value();
+    int maxMines = cols * rows - 9;  // minst 9 skyddsceller
+    if (maxMines < 1) maxMines = 1;
+    int current = minesSpin_->value();
+    minesSpin_->setRange(1, maxMines);
+    // Behåll nuvarande värde om det är inom nytt intervall, annars sätt till max
+    if (current > maxMines) {
+        minesSpin_->setValue(maxMines);
+    }
 }
 
 void CustomDialog::onAccept() {
@@ -63,6 +85,7 @@ void CustomDialog::setCurrent(const Difficulty& d) {
     colsSpin_->setValue(d.cols);
     rowsSpin_->setValue(d.rows);
     minesSpin_->setValue(d.mines);
+    updateMinesRange();
 }
 
 Difficulty CustomDialog::difficulty() const {

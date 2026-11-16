@@ -33,13 +33,12 @@ void renderGame(QPainter& p, const GameEngine& engine, QSize size,
     p.setFont(menuFont);
     p.setPen(Qt::black);
 
-    // "Game" — vänstermarginal 4 px
+    // "Game" — vänstermarginal 4 px, centrerat vertikalt
     {
         QString text = "Game";
         int x = 4;
-        int textH = p.fontMetrics().height();
-        int y = qMax(0, (19 - textH) / 2);
-        QRect mr(x, y, p.fontMetrics().horizontalAdvance(text), textH);
+        QRect mr(x, 0, p.fontMetrics().horizontalAdvance(text), 19);
+        p.drawText(mr, Qt::AlignLeft | Qt::AlignVCenter, text);
 
         // Upphöjd kant om menyn är öppen
         if (ov.openMenu == 0) {
@@ -51,16 +50,15 @@ void renderGame(QPainter& p, const GameEngine& engine, QSize size,
             p.drawLine(mr.right(), mr.top(), mr.right(), mr.bottom());
         }
         p.setPen(Qt::black);
-        p.drawText(x, y, text);
     }
 
     // "Help" — 16 px mellanrum efter "Game"
     {
         QString text = "Help";
-        int x = 4 + p.fontMetrics().horizontalAdvance("Game") + 16;
-        int textH = p.fontMetrics().height();
-        int y = qMax(0, (19 - textH) / 2);
-        QRect mr(x, y, p.fontMetrics().horizontalAdvance(text), textH);
+        int gameW = p.fontMetrics().horizontalAdvance("Game");
+        int x = 4 + gameW + 16;
+        QRect mr(x, 0, p.fontMetrics().horizontalAdvance(text), 19);
+        p.drawText(mr, Qt::AlignLeft | Qt::AlignVCenter, text);
 
         // Upphöjd kant om menyn är öppen
         if (ov.openMenu == 1) {
@@ -72,10 +70,11 @@ void renderGame(QPainter& p, const GameEngine& engine, QSize size,
             p.drawLine(mr.right(), mr.top(), mr.right(), mr.bottom());
         }
         p.setPen(Qt::black);
-        p.drawText(x, y, text);
     }
 
-    // === Toppanel ===
+    // === Toppanel — dynamisk layout ===
+    Theme::TopPanelLayout layout = Theme::calcTopPanelLayout(cw);
+
     int topBarX = Theme::TOPBAR_X;
     int topBarY = Theme::TOPBAR_Y;
     int topBarW = cw - 2 * Theme::MARGIN_LEFT;
@@ -83,7 +82,7 @@ void renderGame(QPainter& p, const GameEngine& engine, QSize size,
 
     // Minräknare
     QString minesText = DigitDisplay::formatMines(engine.minesRemaining());
-    DigitDisplay::drawDisplay(p, Theme::DISPLAY_X_MINES, Theme::DISPLAY_Y,
+    DigitDisplay::drawDisplay(p, layout.minesDisplayX, Theme::DISPLAY_Y,
                               Theme::DISPLAY_W, Theme::DISPLAY_H, minesText);
 
     // Smiley
@@ -92,18 +91,20 @@ void renderGame(QPainter& p, const GameEngine& engine, QSize size,
         case GameStatus::Won:    face = SmileyFace::Win;     break;
         case GameStatus::Lost:   face = SmileyFace::Dead;    break;
         default:
+            // Förvånad ansikte: endast vid chord-gest (båda knappar nere på brädet)
+            // Inte vid ren smiley-tryck.
             if (ov.facePressed && ov.pressedCol >= 0 && ov.pressedRow >= 0)
                 face = SmileyFace::Surprised;
             else
                 face = SmileyFace::Smile;
     }
     SmileyButton::drawButton(p,
-        QRect(Theme::SMILEY_X, Theme::SMILEY_Y, Theme::SMILEY_SIZE, Theme::SMILEY_SIZE),
-        face, ov.facePressed);
+        QRect(layout.smileyX, Theme::SMILEY_Y, Theme::SMILEY_SIZE, Theme::SMILEY_SIZE),
+        face, ov.smileyPressed);
 
     // Timer
     QString timerText = DigitDisplay::formatTimer(engine.elapsedSeconds());
-    DigitDisplay::drawDisplay(p, Theme::DISPLAY_X_TIMER, Theme::DISPLAY_Y,
+    DigitDisplay::drawDisplay(p, layout.timerDisplayX, Theme::DISPLAY_Y,
                               Theme::DISPLAY_W, Theme::DISPLAY_H, timerText);
 
     // === Spelfältsram ===
@@ -133,11 +134,18 @@ void renderGame(QPainter& p, const GameEngine& engine, QSize size,
             }
 
             // --- LOST: felplacerad flagga → stängd ruta + flagga + rött kryss ---
-            if (status == GameStatus::Lost && cell.mine && !cell.exploded &&
-                cell.state == CellState::Flagged) {
-                TilePainter::drawClosedTile(p, tx, ty);
-                TilePainter::drawFlag(p, tx, ty);
-                TilePainter::drawWrongFlag(p, tx, ty);
+            if (status == GameStatus::Lost && cell.state == CellState::Flagged) {
+                if (cell.mine && !cell.exploded) {
+                    // Korrekt flaggad mina — stängd ruta + flagga + rött kryss
+                    TilePainter::drawClosedTile(p, tx, ty);
+                    TilePainter::drawFlag(p, tx, ty);
+                    TilePainter::drawWrongFlag(p, tx, ty);
+                } else {
+                    // Felplacerad flagga (ingen mina) — stängd ruta + flagga + rött kryss
+                    TilePainter::drawClosedTile(p, tx, ty);
+                    TilePainter::drawFlag(p, tx, ty);
+                    TilePainter::drawWrongFlag(p, tx, ty);
+                }
                 continue;
             }
 
@@ -168,6 +176,10 @@ void renderGame(QPainter& p, const GameEngine& engine, QSize size,
                 TilePainter::drawClosedTile(p, tx, ty);
                 TilePainter::drawQuestion(p, tx, ty);
             } else if (inChordPreview) {
+                TilePainter::drawPressedTile(p, tx, ty);
+            } else if (ov.pressedCol == col && ov.pressedRow == row &&
+                       cell.state == CellState::Hidden) {
+                // Nedtryckt ruta: plan (ingen vit/vänsterkant)
                 TilePainter::drawPressedTile(p, tx, ty);
             } else {
                 TilePainter::drawClosedTile(p, tx, ty);

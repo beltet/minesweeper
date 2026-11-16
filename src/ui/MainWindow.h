@@ -27,7 +27,7 @@ private slots:
     void newGameIntermediate();
     void newGameExpert();
     void newGameCustom();
-    void toggleMarks();
+    void toggleMarks(bool checked);
     void showBestTimes();
     void showAbout();
 
@@ -52,6 +52,7 @@ private:
     void onLeftDown(int col, int row);
     void onLeftUp(int col, int row, bool pressedInside);
     void onRightDown(int col, int row);
+    void onRightUp();
     void handleChordPreview(int col, int row);
     void onChord(int col, int row);
 
@@ -60,8 +61,11 @@ private:
     int clientH() const;
     int boardInnerX() const { return BOARD_INNER_X; }
     int boardInnerY() const { return BOARD_INNER_Y; }
+    Theme::TopPanelLayout topPanelLayout() const;
     int colRowFromPoint(QPoint pt, int& outCol, int& outRow) const;
     bool isOnSmiley(QPoint pos) const;
+    bool isOnMenuBar(QPoint pos) const;
+    int menuBarHitTest(QPoint pos) const;  // returns 0=Game, 1=Help, -1=none
 
     // Konstanter (utan Theme-inkludering i header)
     static constexpr int BOARD_INNER_X = 10;
@@ -94,6 +98,10 @@ private:
         QPoint globalStart;
         bool validGesture = false;
         bool smileyDown = false;
+        QPoint smileyPressPos;     // för att kontrollera släpp inom smiley
+        bool midButtonDown = false; // mittenknapp nedtryckt (för chord)
+        int midButtonCol = -1;
+        int midButtonRow = -1;
     } mouse_;
 
     // Tastaturfokus
