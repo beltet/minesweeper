@@ -25,16 +25,17 @@ void DigitDisplay::drawDigit(QPainter& p, int localX, int localY, char digit) {
 
     // Rita först alla 7 släckta segment (heldragna rektanglar, #400000),
     // sedan täck de tänta med #FF0000.
+    // 13x23 cell — segment är 2 px tjocka med 1 px mellanrum (klassisk Minesweeper).
     for (int s = 0; s < 7; ++s) {
         QRect seg;
         switch (s) {
-            case 0: seg = QRect(3, 1, 7, 3); break;   // a
-            case 1: seg = QRect(10, 4, 3, 6); break;   // b
-            case 2: seg = QRect(10, 13, 3, 6); break;  // c
-            case 3: seg = QRect(3, 19, 7, 3); break;   // d
-            case 4: seg = QRect(0, 13, 3, 6); break;   // e
-            case 5: seg = QRect(0, 4, 3, 6); break;    // f
-            case 6: seg = QRect(3, 10, 7, 3); break;   // g
+            case 0: seg = QRect(3,  1, 7, 2); break;  // a (överst)
+            case 1: seg = QRect(11, 4, 2, 6); break;  // b (övre höger)
+            case 2: seg = QRect(11, 13, 2, 6); break; // c (nedre höger)
+            case 3: seg = QRect(3, 20, 7, 2); break;  // d (nederst)
+            case 4: seg = QRect(0, 13, 2, 6); break;  // e (nedre vänster)
+            case 5: seg = QRect(0, 4, 2, 6); break;   // f (övre vänster)
+            case 6: seg = QRect(3, 10, 7, 2); break;  // g (mitt)
         }
         seg.translate(localX, localY);
 

@@ -455,7 +455,11 @@ void MainWindow::onRightDown(int col, int row) {
         mouse_.validGesture = true;
         handleChordPreview(col, row);
         update();
+        return;
     }
+    // Endast högerknapp — flagga/rubra ruta (på stängda rutor)
+    engine_.toggleFlag(col, row);
+    update();
 }
 
 void MainWindow::handleChordPreview(int col, int row) {

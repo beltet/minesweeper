@@ -1,0 +1,346 @@
+#include <QtTest/QtTest>
+#include <QApplication>
+#include <QTimer>
+#include <QMouseEvent>
+#include <QKeyEvent>
+
+#include "GameEngine.h"
+#include "Rng.h"
+#include "Difficulty.h"
+#include "Settings.h"
+#include "MainWindow.h"
+#include "Theme.h"
+
+// Hjälphjälp: räkna om (kolumn,rad) → fönsterkoordinat
+// Använder samma formel som MainWindow::colRowFromPoint:
+//   localX = Theme::BOARD_INNER_X + 16 * col
+//   localY = Theme::BOARD_INNER_Y + 16 * row
+// Center = +8 i båda axlar
+static QPoint tileCenter(int col, int row) {
+    return QPoint(Theme::BOARD_INNER_X + 16 * col + 8,
+                  Theme::BOARD_INNER_Y + 16 * row + 8);
+}
+
+class TestUI : public QObject {
+    Q_OBJECT
+private slots:
+    void initTestCase() {
+    }
+
+    void cleanupTestCase() {
+    }
+
+    // === Test 1: Vänsterklick öppnar ruta ===
+    void left_click_reveals() {
+        Settings& settings = Settings::instance();
+        StdRng rng(42);
+        GameEngine engine(rng);
+        engine.newGame(Difficulty::beginner());
+
+        MainWindow win(engine, settings);
+        win.resize(164, 223);
+        win.show();
+
+        QTest::qWait(50);
+
+        // Vänsterklick på (4,4) — mittpunkten i rutan
+        QPoint pt = tileCenter(4, 4);
+        QTest::mouseClick(&win, Qt::LeftButton, Qt::NoModifier, pt);
+        QTest::qWait(50);
+
+        QCOMPARE(engine.status(), GameStatus::Playing);
+        QVERIFY(engine.board().at(4, 4).state == CellState::Revealed);
+    }
+
+    // === Test 2: Högerklick flaggar (3-stegscykel) ===
+    void right_click_cycle_flag_question_hidden() {
+        Settings& settings = Settings::instance();
+        settings.setDifficulty(Difficulty::beginner());
+        settings.setAllowQuestionMarks(true);
+        StdRng rng(0);
+        GameEngine engine(rng);
+        engine.newGame(Difficulty::beginner());
+        engine.setAllowQuestionMarks(true);
+
+        MainWindow win(engine, settings);
+        win.resize(164, 223);
+        win.show();
+
+        QTest::qWait(50);
+        QPoint pt = tileCenter(0, 0);
+
+        // 1. Högerklick → Flagged, minesRemaining minskar
+        QTest::mouseClick(&win, Qt::RightButton, Qt::NoModifier, pt);
+        QTest::qWait(50);
+
+        QCOMPARE(engine.board().at(0, 0).state, CellState::Flagged);
+        QCOMPARE(engine.minesRemaining(), 9);
+
+        // 2. Andra högerklick → Question
+        QTest::mouseClick(&win, Qt::RightButton, Qt::NoModifier, pt);
+        QTest::qWait(50);
+
+        QCOMPARE(engine.board().at(0, 0).state, CellState::Question);
+
+        // 3. Tredje högerklick → Hidden (marksRemaining återställd)
+        QTest::mouseClick(&win, Qt::RightButton, Qt::NoModifier, pt);
+        QTest::qWait(50);
+
+        QCOMPARE(engine.board().at(0, 0).state, CellState::Hidden);
+        QCOMPARE(engine.minesRemaining(), 10);
+    }
+
+    // === Test 3: Marks av → cykeln Flagged→Hidden (ingen Question) ===
+    void right_click_no_marks() {
+        Settings& settings = Settings::instance();
+        settings.setDifficulty(Difficulty::beginner());
+        settings.setAllowQuestionMarks(false);
+        StdRng rng(0);
+        GameEngine engine(rng);
+        engine.newGame(Difficulty::beginner());
+        engine.setAllowQuestionMarks(false);
+
+        MainWindow win(engine, settings);
+        win.resize(164, 223);
+        win.show();
+
+        QTest::qWait(50);
+        QPoint pt = tileCenter(0, 0);
+
+        // 1. Högerklick → Flagged
+        QTest::mouseClick(&win, Qt::RightButton, Qt::NoModifier, pt);
+        QTest::qWait(50);
+
+        QCOMPARE(engine.board().at(0, 0).state, CellState::Flagged);
+        QCOMPARE(engine.minesRemaining(), 9);
+
+        // 2. Högerklick → Hidden (ingen Question)
+        QTest::mouseClick(&win, Qt::RightButton, Qt::NoModifier, pt);
+        QTest::qWait(50);
+
+        QCOMPARE(engine.board().at(0, 0).state, CellState::Hidden);
+        QCOMPARE(engine.minesRemaining(), 10);
+    }
+
+    // === Test 4: Smiley startar nytt spel ===
+    void smiley_new_game() {
+        Settings& settings = Settings::instance();
+        StdRng rng(42);
+        GameEngine engine(rng);
+        engine.newGame(Difficulty::beginner());
+
+        MainWindow win(engine, settings);
+        win.resize(164, 223);
+        win.show();
+
+        QTest::qWait(50);
+
+        // Öppna några rutor
+        QTest::mouseClick(&win, Qt::LeftButton, Qt::NoModifier, tileCenter(4, 4));
+        QTest::qWait(50);
+
+        int revealedBefore = engine.board().revealedSafeCount();
+        QVERIFY(revealedBefore > 0);
+
+        // Klicka på smileyns centrum: Theme::SMILEY_X+13, Theme::SMILEY_Y+13
+        QPoint smileyPt(Theme::SMILEY_X + 13, Theme::SMILEY_Y + 13);
+        QTest::mouseClick(&win, Qt::LeftButton, Qt::NoModifier, smileyPt);
+        QTest::qWait(50);
+
+        QCOMPARE(engine.status(), GameStatus::Ready);
+        QCOMPARE(engine.board().revealedSafeCount(), 0);
+    }
+
+    // === Test 5: Chord via mittenknapp ===
+    void middle_button_chord() {
+        Settings& settings = Settings::instance();
+        settings.setAllowQuestionMarks(false);
+        // Använd SeqRng med kända värden för deterministisk bana
+        SeqRng rng({42, 43, 44, 45, 46, 47, 48, 49, 50, 51});
+        GameEngine engine(rng);
+        engine.newGame(Difficulty::beginner());
+        engine.setAllowQuestionMarks(false);
+
+        MainWindow win(engine, settings);
+        win.resize(164, 223);
+        win.show();
+
+        QTest::qWait(50);
+
+        // Öppna en ruta för att starta spelet
+        QTest::mouseClick(&win, Qt::LeftButton, Qt::NoModifier, tileCenter(4, 4));
+        QTest::qWait(50);
+
+        QCOMPARE(engine.status(), GameStatus::Playing);
+
+        // Hitta en Revealed-cell med adjacent > 0
+        int chordCol = -1, chordRow = -1;
+        const Board& b = engine.board();
+        for (int r = 0; r < 9; ++r) {
+            for (int c = 0; c < 9; ++c) {
+                if (b.at(c, r).state == CellState::Revealed && b.at(c, r).adjacent > 0) {
+                    chordCol = c;
+                    chordRow = r;
+                    goto found;
+                }
+            }
+        }
+        found:;
+
+        if (chordCol < 0) {
+            QSKIP("No revealed cell with adjacent>0 found with SeqRng seed, skipping chord test");
+        }
+
+        // Flagga grannminor genom högerklick
+        auto neighbors = b.neighbors(chordCol, chordRow);
+        int adj = b.adjacentAt(chordCol, chordRow);
+        int flagsBefore = engine.minesRemaining();
+        for (auto& nb : neighbors) {
+            if (b.at(nb.col, nb.row).mine) {
+                QTest::mouseClick(&win, Qt::RightButton, Qt::NoModifier,
+                                  tileCenter(nb.col, nb.row));
+                QTest::qWait(50);
+            }
+        }
+        // Minst en granne bör vara Flagged nu
+        int flagsPlaced = flagsBefore - engine.minesRemaining();
+        QVERIFY2(flagsPlaced >= 1,
+                 qPrintable(QString("No mines flagged around (%1,%2) (adj=%3, flagsPlaced=%4)")
+                            .arg(chordCol).arg(chordRow).arg(adj).arg(flagsPlaced)));
+
+        // Mittenklick på sifferrutan → chord
+        QTest::mouseClick(&win, Qt::MiddleButton, Qt::NoModifier,
+                          tileCenter(chordCol, chordRow));
+        QTest::qWait(50);
+
+        // Minst en ny granne ska vara Revealed, eller spelet vunnit
+        bool anyRevealed = false;
+        for (auto& nb : neighbors) {
+            if (b.at(nb.col, nb.row).state == CellState::Revealed) {
+                anyRevealed = true;
+                break;
+            }
+        }
+        QVERIFY2(anyRevealed || engine.status() == GameStatus::Won,
+                 "Chord should reveal at least one neighbor or win");
+    }
+
+    // === Test 6: Timer startar/stannar ===
+    void timer_starts_stops() {
+        Settings& settings = Settings::instance();
+        StdRng rng(42);
+        GameEngine engine(rng);
+        engine.newGame(Difficulty::beginner());
+
+        MainWindow win(engine, settings);
+        win.resize(164, 223);
+        win.show();
+
+        QTest::qWait(50);
+
+        // Timer ska vara inaktiv i Ready-läge
+        auto timers = win.findChildren<QTimer*>();
+        QVERIFY(!timers.empty());
+        QVERIFY(!timers.first()->isActive());
+
+        // Första giltiga öppning → timer startar
+        QTest::mouseClick(&win, Qt::LeftButton, Qt::NoModifier, tileCenter(4, 4));
+        QTest::qWait(50);
+
+        QVERIFY(timers.first()->isActive());
+
+        // Förlust: klicka på en mina → timer stoppas
+        int mineC = -1, mineR = -1;
+        const Board& b = engine.board();
+        for (int r = 0; r < 9; ++r) {
+            for (int c = 0; c < 9; ++c) {
+                if (b.at(c, r).mine) {
+                    mineC = c; mineR = r;
+                    goto mine_found;
+                }
+            }
+        }
+        mine_found:;
+
+        if (mineC >= 0) {
+            QTest::mouseClick(&win, Qt::LeftButton, Qt::NoModifier, tileCenter(mineC, mineR));
+            QTest::qWait(50);
+        }
+
+        QVERIFY(engine.status() == GameStatus::Lost || engine.status() == GameStatus::Won);
+        QVERIFY(!timers.first()->isActive());
+    }
+
+    // === Test 7: Fönsterstorlek per svårighetsgrad ===
+    void window_size_beginner() {
+        Settings& settings = Settings::instance();
+        settings.setDifficulty(Difficulty::beginner());
+        StdRng rng(42);
+        GameEngine engine(rng);
+
+        MainWindow win(engine, settings);
+        QCOMPARE(win.size(), QSize(16 * 9 + 20, 16 * 9 + 79));
+        QCOMPARE(win.size(), QSize(164, 223));
+    }
+
+    void window_size_intermediate() {
+        Settings& settings = Settings::instance();
+        settings.setDifficulty(Difficulty::intermediate());
+        StdRng rng(42);
+        GameEngine engine(rng);
+
+        MainWindow win(engine, settings);
+        QCOMPARE(win.size(), QSize(16 * 16 + 20, 16 * 16 + 79));
+        QCOMPARE(win.size(), QSize(276, 335));
+    }
+
+    void window_size_expert() {
+        Settings& settings = Settings::instance();
+        settings.setDifficulty(Difficulty::expert());
+        StdRng rng(42);
+        GameEngine engine(rng);
+
+        MainWindow win(engine, settings);
+        QCOMPARE(win.size(), QSize(16 * 30 + 20, 16 * 16 + 79));
+        QCOMPARE(win.size(), QSize(500, 335));
+    }
+
+    // === Test 8: Menyradens höjd — klick ovanför brädet → ingen ruta ===
+    void menu_bar_clicks() {
+        Settings& settings = Settings::instance();
+        StdRng rng(42);
+        GameEngine engine(rng);
+        engine.newGame(Difficulty::beginner());
+
+        MainWindow win(engine, settings);
+        win.resize(164, 223);
+        win.show();
+
+        QTest::qWait(50);
+
+        // Klick på (4, 9) — i menyraden (y < 19), ovanför brädet (y < 66)
+        // Ska INTE öppna någon ruta
+        QTest::mouseClick(&win, Qt::LeftButton, Qt::NoModifier, QPoint(4, 9));
+        QTest::qWait(50);
+
+        // (0,0) ska fortfarande vara Hidden (ej Revealed)
+        QCOMPARE(engine.board().at(0, 0).state, CellState::Hidden);
+
+        // Återställ: nytt spel
+        QTest::mouseClick(&win, Qt::LeftButton, Qt::NoModifier,
+                          QPoint(Theme::SMILEY_X + 13, Theme::SMILEY_Y + 13));
+        QTest::qWait(50);
+        QCOMPARE(engine.status(), GameStatus::Ready);
+
+        // Klick på (10+8, 69+8) = (18, 77) — mittpunkt i ruta (0,0) på brädet
+        // Ska öppna ruta (0,0)
+        QTest::mouseClick(&win, Qt::LeftButton, Qt::NoModifier, QPoint(18, 77));
+        QTest::qWait(50);
+
+        QCOMPARE(engine.status(), GameStatus::Playing);
+        QCOMPARE(engine.board().at(0, 0).state, CellState::Revealed);
+    }
+};
+
+QTEST_MAIN(TestUI)
+#include "test_ui.moc"

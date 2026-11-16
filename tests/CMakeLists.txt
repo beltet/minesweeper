@@ -24,3 +24,10 @@ target_link_libraries(test_render PRIVATE Qt6::Test Qt6::Widgets minesweeper_cor
 target_include_directories(test_render PRIVATE ../src/core ../src/ui)
 add_test(NAME test_render COMMAND test_render)
 set_tests_properties(test_render PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+# ---- UI interaction test ----
+add_executable(test_ui test_ui.cpp)
+target_link_libraries(test_ui PRIVATE Qt6::Test Qt6::Widgets minesweeper_core minesweeper_ui)
+target_include_directories(test_ui PRIVATE ../src/core ../src/ui ../src/app)
+add_test(NAME test_ui COMMAND test_ui)
+set_tests_properties(test_ui PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

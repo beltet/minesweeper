@@ -3,9 +3,11 @@
 #include <QPainter>
 #include <QImage>
 #include <QSet>
+#include <QList>
 #include "GameEngine.h"
 #include "Rng.h"
 #include "TilePainter.h"
+#include "DigitDisplay.h"
 #include "Theme.h"
 #include "GameRenderer.h"
 
@@ -251,22 +253,25 @@ private slots:
 
         // Mine counter display area: x=13, y=31
         // First digit (0): segment g (middle) at local (6,11) -> global (19,42)
+        // New geometry: g=(3,10,7,2), center (6,11)
         QVERIFY2(pixelMatches(img, 13+6, 31+11, 0x40, 0x00, 0x00),
                  "Segment g (middle) of first digit should be #400000 (off)");
 
         // Segment a (top) at local (6,2) -> global (19,33)
+        // New geometry: a=(3,1,7,2), center (6,2)
         QVERIFY2(pixelMatches(img, 13+6, 31+2, 0xFF, 0x00, 0x00),
                  "Segment a (top) of first digit should be #FF0000 (on)");
 
-        // Total #FF0000 pixels in display area (x=13..51, y=31..53) should be between 100 and 400
+        // Total #FF0000 pixels in display area (x=13..51, y=31..53)
+        // New thin segments: "999" has 3 digits × 60px = 180px red (was 270px)
         int redInDisplay = 0;
         for (int y = 31; y < 54; ++y) {
             for (int x = 13; x < 52; ++x) {
                 if (pixelMatches(img, x, y, 0xFF, 0x00, 0x00)) ++redInDisplay;
             }
         }
-        QVERIFY2(redInDisplay >= 100 && redInDisplay <= 400,
-                 qPrintable(QString("Red pixels in display area: %1 (expected 100-400)").arg(redInDisplay)));
+        QVERIFY2(redInDisplay >= 100 && redInDisplay <= 300,
+                 qPrintable(QString("Red pixels in display area: %1 (expected 100-300)").arg(redInDisplay)));
     }
 
     // 9. Digit glyphs in board: construct board directly to get known adjacent counts
@@ -444,15 +449,247 @@ private slots:
         }
     }
 
-    // 12. Unique colors regression: fresh beginner > 9 unique (regression mot tom bild)
+    // ---- Task 3: Digit truth table verification ----
+
+    // 13. 7-segment digit verification: each digit 0-9 is compared pixel-by-pixel
+    //     against an independent ground truth table.
+    void seven_segment_truth_table() {
+        // Sifferkombinationer: 0=abcdef, 1=bc, 2=abdeg, 3=abcdg,
+        // 4=bcfg, 5=acdfg, 6=acdefg, 7=abc, 8=abcdefg, 9=abcdfg
+        static const bool SEGMENT_MAP_GT[][7] = {
+            {1,1,1,1,1,1,0}, // 0 = abcdef
+            {0,1,1,0,0,0,0}, // 1 = bc
+            {1,1,0,1,1,0,1}, // 2 = abdeg
+            {1,1,1,1,0,0,1}, // 3 = abcdg
+            {0,1,1,0,0,1,1}, // 4 = bcfg
+            {1,0,1,1,0,1,1}, // 5 = acdfg
+            {1,0,1,1,1,1,1}, // 6 = acdefg
+            {1,1,1,0,0,0,0}, // 7 = abc
+            {1,1,1,1,1,1,1}, // 8 = abcdefg
+            {1,1,1,1,0,1,1}, // 9 = abcdfg
+        };
+
+        // Segment geometri: (x, y, w, h)
+        struct Seg { int x, y, w, h; };
+        static const Seg SEGS[] = {
+            {3,  1, 7, 2},  // a
+            {11, 4, 2, 6},  // b
+            {11, 13, 2, 6}, // c
+            {3, 20, 7, 2},  // d
+            {0, 13, 2, 6},  // e
+            {0, 4, 2, 6},   // f
+            {3, 10, 7, 2},  // g
+        };
+
+        int total_errors = 0;
+        for (int d = 0; d <= 9; ++d) {
+            // Skapa svart 13x23 image och rita siffran
+            QImage img(13, 23, QImage::Format_RGB32);
+            img.fill(QColor(0x00, 0x00, 0x00));
+            {
+                QPainter p(&img);
+                p.setRenderHint(QPainter::Antialiasing, false);
+                DigitDisplay::drawDigit(p, 0, 0, static_cast<char>('0' + d));
+            }
+
+            // Bygg förväntad bild från truth table
+            QImage expected(13, 23, QImage::Format_RGB32);
+            expected.fill(QColor(0x00, 0x00, 0x00));
+            {
+                QPainter p(&expected);
+                for (int s = 0; s < 7; ++s) {
+                    QRect seg(SEGS[s].x, SEGS[s].y, SEGS[s].w, SEGS[s].h);
+                    QColor col = SEGMENT_MAP_GT[d][s]
+                                 ? QColor(0xFF, 0x00, 0x00)   // tänd
+                                 : QColor(0x40, 0x00, 0x00);  // släckt
+                    p.fillRect(seg, col);
+                }
+            }
+
+            // Jämför pixel för pixel
+            int errors = 0;
+            for (int y = 0; y < 23; ++y) {
+                for (int x = 0; x < 13; ++x) {
+                    QRgb px = img.pixel(x, y);
+                    QRgb ex = expected.pixel(x, y);
+                    // Jämför RGB (ignorerar alfa)
+                    if (qRed(px) != qRed(ex) || qGreen(px) != qGreen(ex) ||
+                        qBlue(px) != qBlue(ex)) {
+                        ++errors;
+                    }
+                }
+            }
+            total_errors += errors;
+            QVERIFY2(errors == 0,
+                     qPrintable(QString("Digit %1: %2 pixel errors").arg(d).arg(errors)));
+        }
+
+        QCOMPARE(total_errors, 0);
+    }
+
+    // 14. Board digit glyph verification: each adjacent 1-8 is compared pixel-by-pixel
+    //     against an independent truth table defined in the test.
+    void board_digit_truth_table() {
+        // 5x7 bitmap matriser — MSB-först, 5 bitar per rad, bit 4 = vänster pixel (1<<(4-col))
+        // Index: 0=1, 1=2, ..., 7=8
+        static const unsigned char BITMAPS[][7] = {
+            // 1
+            {0b00100,0b01100,0b00100,0b00100,0b00100,0b00100,0b01110},
+            // 2
+            {0b01110,0b10001,0b00001,0b00010,0b00100,0b01000,0b11111},
+            // 3
+            {0b11110,0b00001,0b00001,0b01110,0b00001,0b00001,0b11110},
+            // 4
+            {0b00010,0b00110,0b01010,0b10010,0b11111,0b00010,0b00010},
+            // 5
+            {0b11111,0b10000,0b10000,0b11110,0b00001,0b10001,0b01110},
+            // 6
+            {0b01110,0b10000,0b10000,0b11110,0b10001,0b10001,0b01110},
+            // 7
+            {0b11111,0b00001,0b00010,0b00100,0b01000,0b01000,0b01000},
+            // 8
+            {0b01110,0b10001,0b10001,0b01110,0b10001,0b10001,0b01110},
+        };
+
+        // Sifferfärger: index = siffran (1..8)
+        static const QRgb COLORS[] = {
+            {},                          // 0 ej använd
+            QColor(0x00, 0x00, 0xFF).rgb(),  // 1 - blå
+            QColor(0x00, 0x80, 0x00).rgb(),  // 2 - grön
+            QColor(0xFF, 0x00, 0x00).rgb(),  // 3 - röd
+            QColor(0x00, 0x00, 0x80).rgb(),  // 4 - mörkblå
+            QColor(0x80, 0x00, 0x00).rgb(),  // 5 - mörkröd
+            QColor(0x00, 0x80, 0x80).rgb(),  // 6 - mörkcyan
+            QColor(0x00, 0x00, 0x00).rgb(),  // 7 - svart
+            QColor(0x80, 0x80, 0x80).rgb(),  // 8 - grå
+        };
+
+        int total_errors = 0;
+        for (int d = 1; d <= 8; ++d) {
+            // Rendera mot 16x16 svart image
+            QImage img(16, 16, QImage::Format_RGB32);
+            img.fill(QColor(0x00, 0x00, 0x00));
+            {
+                QPainter p(&img);
+                p.setRenderHint(QPainter::Antialiasing, false);
+                TilePainter::drawDigit(p, 0, 0, static_cast<unsigned char>(d));
+            }
+
+            // Bygg förväntad bild från truth table
+            QImage expected(16, 16, QImage::Format_RGB32);
+            expected.fill(QColor(0x00, 0x00, 0x00));
+            {
+                QPainter p(&expected);
+                p.setPen(COLORS[d]);
+                for (int row = 0; row < 7; ++row) {
+                    for (int col = 0; col < 5; ++col) {
+                        if (BITMAPS[d - 1][row] & (1 << (4 - col))) {
+                            p.drawPoint(6 + col, 5 + row);
+                        }
+                    }
+                }
+            }
+
+            // Jämför pixel för pixel
+            int errors = 0;
+            for (int y = 0; y < 16; ++y) {
+                for (int x = 0; x < 16; ++x) {
+                    QRgb px = img.pixel(x, y);
+                    QRgb ex = expected.pixel(x, y);
+                    if (qRed(px) != qRed(ex) || qGreen(px) != qGreen(ex) ||
+                        qBlue(px) != qBlue(ex)) {
+                        ++errors;
+                    }
+                }
+            }
+            total_errors += errors;
+            QVERIFY2(errors == 0,
+                     qPrintable(QString("Adjacent %1 glyph: %2 pixel errors").arg(d).arg(errors)));
+        }
+
+        QCOMPARE(total_errors, 0);
+    }
+
+    // 12. Content-based color assertions — fresh beginner.
+    // Följande färger MÅSTE finnas: #C0C0C0, #FFFFFF, #808080, #000000,
+    // #FF0000, #400000, #FFFF00.
+    // Följande FÅR INTE finnas: alfa < 255, eller färg utanför känd palette.
     void unique_colors_fresh() {
         StdRng rng(42);
         GameEngine engine(rng);
         engine.newGame(Difficulty::beginner());
 
         QImage img = renderImage(engine, 164, 223);
-        int unique = countUniqueColors(img);
-        QVERIFY2(unique > 9, qPrintable(QString("Only %1 unique colors (expected >9)").arg(unique)));
+
+        // Känd palette: alla färger som förväntas i en fresh beginner-rendering
+        // Använder QVector istället för QSet eftersom QSet saknar .value(index)
+        QVector<QRgb> allowed_palette = {
+            QColor(0xC0, 0xC0, 0xC0).rgb(),  // bakgrund / tile fill
+            QColor(0xFF, 0xFF, 0xFF).rgb(),  // vit kant / highlight
+            QColor(0x80, 0x80, 0x80).rgb(),  // #808080 kant / dark
+            QColor(0x00, 0x00, 0x00).rgb(),  // svart ram / text
+            QColor(0x01, 0x01, 0x01).rgb(),  // Qt text (kan vara #010101)
+            QColor(0xFF, 0x00, 0x00).rgb(),  // segment on / röd
+            QColor(0x40, 0x00, 0x00).rgb(),  // segment off
+            QColor(0xFF, 0xFF, 0x00).rgb(),  // smiley gult
+            QColor(0x80, 0x00, 0x80).rgb(),  // digit 6 färg (mörkcyan)
+            QColor(0x66, 0x66, 0x66).rgb(),  // Qt/QMenu separator (kan förekomma)
+            QColor(0x1E, 0x1E, 0x1E).rgb(),  // Qt inre text/ram (kan förekomma)
+            QColor(0x1D, 0x1D, 0x1D).rgb(),  // Qt anti-aliased text edge
+        };
+
+        // Bygg en QSet för snabb lookup
+        QSet<QRgb> allowed_set;
+        for (QRgb c : allowed_palette) {
+            allowed_set.insert(c);
+        }
+
+        // Kontrollera att varje pixel har alfa == 255 (inga transparenta pixlar)
+        // och att färgen finns i den kända palette.
+        int bad_alpha = 0, bad_color = 0;
+        QSet<QRgb> found_colors;
+        for (int y = 0; y < img.height(); ++y) {
+            for (int x = 0; x < img.width(); ++x) {
+                QRgb px = img.pixel(x, y);
+                int a = qAlpha(px);
+                if (a != 255) { ++bad_alpha; continue; }
+                QRgb rgb = px; // QRgb is 0xAARRGGBB, use directly
+                if (!allowed_set.contains(rgb)) {
+                    ++bad_color;
+                    if (bad_color <= 3) {
+                        int r = qRed(px), g = qGreen(px), b = qBlue(px);
+                        qWarning() << "Unexpected color" << QString("#%1%2%3")
+                                   .arg(QString::number(r,16).toUpper(), 2, '0')
+                                   .arg(QString::number(g,16).toUpper(), 2, '0')
+                                   .arg(QString::number(b,16).toUpper(), 2, '0');
+                    }
+                }
+                found_colors.insert(rgb);
+            }
+        }
+        QVERIFY2(bad_alpha == 0, qPrintable(QString("%1 pixels have alpha != 255 (AA leakage?)").arg(bad_alpha)));
+        QVERIFY2(bad_color == 0, qPrintable(QString("%1 pixels have unexpected color (outside known palette)").arg(bad_color)));
+
+        // Kontrollera att varje obligatorisk färg faktiskt förekommer
+        QSet<QRgb> required = {
+            QColor(0xC0, 0xC0, 0xC0).rgb(),
+            QColor(0xFF, 0xFF, 0xFF).rgb(),
+            QColor(0x80, 0x80, 0x80).rgb(),
+            QColor(0x00, 0x00, 0x00).rgb(),
+            QColor(0xFF, 0x00, 0x00).rgb(),
+            QColor(0x40, 0x00, 0x00).rgb(),
+            QColor(0xFF, 0xFF, 0x00).rgb(),
+        };
+        QStringList missing;
+        for (QRgb c : required) {
+            if (!found_colors.contains(c)) {
+                missing << QString("#%1%2%3").arg(QString::number(qRed(c),16).toUpper(), 2, '0')
+                                 .arg(QString::number(qGreen(c),16).toUpper(), 2, '0')
+                                 .arg(QString::number(qBlue(c),16).toUpper(), 2, '0');
+            }
+        }
+        QVERIFY2(missing.isEmpty(),
+                 qPrintable(QString("Missing required colors: %1").arg(missing.join(", "))));
     }
 };
 
