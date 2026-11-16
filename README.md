@@ -1,7 +1,7 @@
 # Minesweeper
 
 Linux-klon av klassiskt Minesweeper (Windows 95-stil) i C++20 med Qt6 Widgets.
-Projektet är en pixel-accurat rekonstruktion enligt `docs/UI_SPEC.md`.
+Projektet närmar sig den klassiska stilen enligt `docs/UI_SPEC.md`.
 
 ## Beroenden
 
@@ -32,6 +32,15 @@ cmake --build build -j$(nproc)
 ./build/minesweeper
 ```
 
+## Installation
+
+```bash
+cmake --install build --prefix "$HOME/.local"
+```
+
+Installationsmålet innehåller `bin/minesweeper` och dokumentationsfiler.
+Kör `minesweeper --help` för att verifiera.
+
 ## Testa
 
 ```bash
@@ -54,7 +63,7 @@ Tillåtna värden:
 |---------------|-----------------------------|
 | `--difficulty`| `beginner` · `intermediate` · `expert` |
 | `--state`     | `fresh` · `playing` · `lost` · `won` |
-| `--seed`      | godtyckligt heltal (default 1) |
+| `--seed`      | heltal i intervallet INT_MIN..UINT_MAX (default 1) |
 
 ## Kontroller
 
@@ -93,14 +102,15 @@ Custom-dialogens minområde: `1..(cols × rows − 9)` (minst 9 skyddsceller kri
 
 ## Timer
 
-Timern startar endast vid första giltiga öppning (Ready → Playing).
-Stannar vid förlust eller vinst.
+Timern startar endast vid första giltiga öppning (Ready → Playing) med verklig
+förfluten tid via `QElapsedTimer`, 200 ms upplösning, display i hela sekunder
+0..999. Stannar vid förlust eller vinst. Bästa tid sparas automatiskt vid vinst.
 
 ## Arkitektur
 
 ```
 src/
-  core/       Qt-fri spelmotor (header-only stdlib)
+  core/       Qt-fri spelmotor (statiskt bibliotek, .cpp-filer)
     Difficulty.cpp/h    Svårighetsgrader (9×9×10, 16×16×40, 30×16×99)
     Rng.h               RNG-abstraktion (StdRng, SeqRng)
     Board.cpp/h         Rutnät med minor, granntell, flaggor

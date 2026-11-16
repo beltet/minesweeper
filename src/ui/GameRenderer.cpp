@@ -15,8 +15,8 @@ void renderGame(QPainter& p, const GameEngine& engine, QSize size,
     p.setRenderHint(QPainter::TextAntialiasing, false);
     p.setRenderHint(QPainter::SmoothPixmapTransform, false);
 
-    int cols = engine.difficulty().cols;
-    int rows = engine.difficulty().rows;
+    int cols = engine.board().cols();
+    int rows = engine.board().rows();
     int cw = size.width();
     int ch = size.height();
     GameStatus status = engine.status();
@@ -30,7 +30,8 @@ void renderGame(QPainter& p, const GameEngine& engine, QSize size,
     // Menytext: pixelSize 11, ej fet, svart penna.
     // QFont::NoAntialias krävs — TextAntialiasing=false räcker inte;
     // Qt blandar fortfarande underpixlar utan style-strategin.
-    QFont menuFont("Sans", 11);
+    QFont menuFont("Sans");
+    menuFont.setPixelSize(11);
     menuFont.setBold(false);
     menuFont.setStyleStrategy(QFont::NoAntialias);
     p.setFont(menuFont);

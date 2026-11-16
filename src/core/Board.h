@@ -6,6 +6,7 @@
 struct Pos {
     int col = 0;
     int row = 0;
+    bool operator<(const Pos& o) const { return row < o.row || (row == o.row && col < o.col); }
 };
 
 enum class CellState : std::uint8_t { Hidden, Revealed, Flagged, Question };
@@ -21,6 +22,8 @@ class Rng;  // forward, defined in Rng.h — included by callers
 
 class Board {
 public:
+    static bool supports(int cols, int rows, int mines);
+
     void reset(int cols, int rows, int mines);
 
     /**

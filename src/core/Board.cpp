@@ -6,15 +6,7 @@
 #include <cmath>
 
 void Board::reset(int cols, int rows, int mines) {
-    // Skydda mot overflow i cols*rows (kan ske med trasiga QSettings-värden).
-    if (cols < 0 || rows < 0 || mines < 0) {
-        cols_ = rows_ = mines_ = 0;
-        cells_.clear();
-        return;
-    }
-    // Kolla overflow: cols * rows <= INT_MAX och <= 900 (max 30*24).
-    static constexpr int MAX_AREA = 900;  // 30 × 24
-    if (static_cast<long long>(cols) * rows > MAX_AREA) {
+    if (!supports(cols, rows, mines)) {
         cols_ = rows_ = mines_ = 0;
         cells_.clear();
         return;
@@ -26,6 +18,10 @@ void Board::reset(int cols, int rows, int mines) {
     for (auto& c : cells_) {
         c = Cell{};
     }
+}
+
+bool Board::supports(int cols, int rows, int mines) {
+    return cols >= 1 && cols <= 64 && rows >= 1 && rows <= 64 && mines >= 0 && mines <= cols * rows - 1;
 }
 
 void Board::placeMines(Rng& rng, int safeCol, int safeRow) {

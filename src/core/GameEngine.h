@@ -11,7 +11,7 @@ class GameEngine {
 public:
     explicit GameEngine(Rng& rng);
 
-    void newGame(const Difficulty& d);
+    bool newGame(const Difficulty& d);
     void setAllowQuestionMarks(bool allow);
     bool allowQuestionMarks() const;
     Difficulty difficulty() const;
@@ -24,6 +24,7 @@ public:
     void tick();
 
     int elapsedSeconds() const;   // clamped 0..999
+    void setElapsedSeconds(int seconds);  // clamp 0..999; no-op in Ready; preserved in Won/Lost
     int minesRemaining() const;   // can be negative
     bool isFacePressed() const;
     void setFacePressed(bool pressed);

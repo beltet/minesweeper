@@ -4,6 +4,8 @@
 #include <QGuiApplication>
 #include <QPainter>
 #include <QScreen>
+#include <limits>
+#include <cstdint>
 
 #include "core/Difficulty.h"
 #include "core/Rng.h"
@@ -126,12 +128,18 @@ int main(int argc, char* argv[]) {
     }
 
     // ---- Validera --seed ----
+    // Accepterar heltal i intervallet INT_MIN..UINT_MAX via toLongLong.
     bool seedOk = false;
-    uint32_t seed = parser.value(seedOpt).toUInt(&seedOk);
-    if (!seedOk) {
-        qCritical() << "Felaktigt seed-värde:" << parser.value(seedOpt);
+    long long seedLL = parser.value(seedOpt).toLongLong(&seedOk);
+    if (!seedOk || seedLL < static_cast<long long>(std::numeric_limits<int32_t>::min()) ||
+        seedLL > static_cast<long long>(std::numeric_limits<uint32_t>::max())) {
+        qCritical() << "Felaktigt seed-värde:" << parser.value(seedOpt)
+                    << "— ange ett heltal i intervallet "
+                    << std::numeric_limits<int32_t>::min() << ".."
+                    << std::numeric_limits<uint32_t>::max() << ".";
         return 2;
     }
+    uint32_t seed = static_cast<uint32_t>(seedLL);
 
     QString screenshotPath = parser.value(screenshotOpt);
 
@@ -174,8 +182,6 @@ int main(int argc, char* argv[]) {
 
     MainWindow mainWin(engine, settings);
 
-    const Difficulty& d = settings.difficulty();
-    mainWin.resize(16 * d.cols + 20, 16 * d.rows + 79);
     mainWin.setWindowTitle("Minesweeper");
 
     mainWin.show();

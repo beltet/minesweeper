@@ -5,12 +5,16 @@
 GameEngine::GameEngine(Rng& rng)
     : rng_(rng) {}
 
-void GameEngine::newGame(const Difficulty& d) {
+bool GameEngine::newGame(const Difficulty& d) {
+    if (!Board::supports(d.cols, d.rows, d.mines)) {
+        return false;
+    }
     diff_ = d;
-    board_.reset(diff_.cols, diff_.rows, diff_.mines);
+    board_.reset(d.cols, d.rows, d.mines);
     status_ = GameStatus::Ready;
     elapsed_ = 0;
     facePressed_ = false;
+    return true;
 }
 
 void GameEngine::setAllowQuestionMarks(bool allow) {
@@ -116,6 +120,15 @@ void GameEngine::tick() {
 
 int GameEngine::elapsedSeconds() const {
     return elapsed_;  // already clamped in tick()
+}
+
+void GameEngine::setElapsedSeconds(int seconds) {
+    if (status_ == GameStatus::Ready) return;
+    if (status_ == GameStatus::Won || status_ == GameStatus::Lost) {
+        // Preserve elapsed time in terminal states — ignore external updates
+        return;
+    }
+    elapsed_ = std::clamp(seconds, 0, 999);
 }
 
 int GameEngine::minesRemaining() const {

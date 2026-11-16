@@ -2,8 +2,11 @@
 
 #include <QWidget>
 #include <QTimer>
+#include <QElapsedTimer>
 #include <QPoint>
 #include <QVector>
+#include <QMenu>
+#include <QAction>
 #include "Difficulty.h"
 #include "GameEngine.h"
 #include "Settings.h"
@@ -11,13 +14,15 @@
 
 class QMouseEvent;
 class QKeyEvent;
-class QMenu;
-class QAction;
 
 class CustomDialog;
 
+// Test access
+class TestUI;
+
 class MainWindow : public QWidget {
     Q_OBJECT
+    friend class TestUI;
 public:
     MainWindow(GameEngine& engine, Settings& settings, QWidget* parent = nullptr);
 
@@ -50,6 +55,7 @@ private:
     void focusOutEvent(QFocusEvent*) override;
 
     // Interaktionsmetoder
+    void syncGameClockAndOutcome();
     void onLeftDown(int col, int row);
     void onLeftUp(int col, int row, bool pressedInside);
     void onRightDown(int col, int row);
@@ -60,6 +66,7 @@ private:
     // Layouthjälp
     int clientW() const;
     int clientH() const;
+    void applyDifficultySize();
     int boardInnerX() const { return Theme::BOARD_INNER_X; }
     int boardInnerY() const { return Theme::BOARD_INNER_Y; }
     Theme::TopPanelLayout topPanelLayout() const;
@@ -72,6 +79,11 @@ private:
     Settings& settings_;
     QTimer* timer_;
 
+    // Timer för verklig förfluten tid (A2)
+    QElapsedTimer playClock_;
+    int baseSeconds_ = 0;
+    bool bestTimeRecorded_ = false;
+
     // Menyer
     QMenu* gameMenu_ = nullptr;
     QMenu* helpMenu_ = nullptr;
@@ -80,7 +92,6 @@ private:
     QAction* radioExpert_ = nullptr;
     QAction* actionMarks_ = nullptr;
     CustomDialog* customDialog_ = nullptr;
-    QMenu* activeMenu_ = nullptr;
 
     // Öppen meny (0=Game, 1=Help) — används för upphöjd menytext
     int openMenu_ = -1;
@@ -92,8 +103,8 @@ private:
         int previewCol = -1;
         int previewRow = -1;
         bool chordActive = false;
+        bool chordConsumed = false;  // B1: flaggas vid chord-verkställande
         QPoint globalStart;
-        bool validGesture = false;
         bool smileyDown = false;
         QPoint smileyPressPos;     // för att kontrollera släpp inom smiley
         bool midButtonDown = false; // mittenknapp nedtryckt (för chord)

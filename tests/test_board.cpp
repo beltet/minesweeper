@@ -1,5 +1,6 @@
 #include <QtTest/QtTest>
 #include <vector>
+#include <set>
 #include "Board.h"
 #include "Rng.h"
 
@@ -90,55 +91,6 @@ private slots:
                      static_cast<int>(CellState::Revealed));
         }
     }
-
-    void reveal_floodFillZeros() {
-        SeqRng rng({100, 101, 102, 103, 104, 105, 106, 107, 108, 109});
-        Board b;
-        b.reset(5, 5, 10);
-        b.placeMines(rng, 0, 0);
-
-        auto changed = b.reveal(0, 0);
-
-        // Om (0,0) har adjacent==0 ska flood-fill ge fler än en ruta.
-        // Jämför mot en oberoende beräknad förväntad mängd:
-        // (0,0) + alla angränsande 0-celler + deras 0-grannar (komponent + rand).
-        if (b.at(0, 0).adjacent == 0) {
-            // Oberoende BFS för att beräkna förväntat antal
-            std::vector<Pos> expectedQueue;
-            expectedQueue.push_back({0, 0});
-            std::vector<bool> visited(5 * 5, false);
-            visited[0 * 5 + 0] = true;
-            int expectedCount = 0;
-
-            while (!expectedQueue.empty()) {
-                Pos cur = expectedQueue.back();
-                expectedQueue.pop_back();
-                ++expectedCount;
-
-                // Expandera till grannar
-                for (int dr = -1; dr <= 1; ++dr) {
-                    for (int dc = -1; dc <= 1; ++dc) {
-                        if (dr == 0 && dc == 0) continue;
-                        int nc = cur.col + dc;
-                        int nr = cur.row + dr;
-                        if (nc >= 0 && nc < 5 && nr >= 0 && nr < 5) {
-                            int nidx = nr * 5 + nc;
-                            if (!visited[nidx] && !b.at(nc, nr).mine && b.at(nc, nr).adjacent == 0) {
-                                visited[nidx] = true;
-                                expectedQueue.push_back({nc, nr});
-                            }
-                        }
-                    }
-                }
-            }
-
-            QVERIFY2(static_cast<int>(changed.size()) >= expectedCount,
-                     qPrintable(QString("Flood-fill changed %1 cells, expected at least %2")
-                                .arg(changed.size()).arg(expectedCount)));
-            QVERIFY(static_cast<int>(changed.size()) > 1);
-        }
-    }
-
     void reveal_skipsFlagged() {
         SeqRng rng({0, 1, 2, 3, 4, 5, 6, 7, 8, 9});
         Board b;
@@ -333,6 +285,68 @@ private slots:
         QVERIFY(!b.inBounds(9, 0));
         QVERIFY(!b.inBounds(0, -1));
         QVERIFY(!b.inBounds(0, 9));
+    }
+
+    void flood_fill_exact() {
+        // F11: Beräkna exakt förväntad mängd med BFS och jämför mängderna exakt.
+        // Förväntat: 0-komponent + randceller med tal (adjacent > 0, ej mina)
+        SeqRng rng({100, 101, 102, 103, 104, 105, 106, 107, 108, 109});
+        Board b;
+        b.reset(5, 5, 10);
+        b.placeMines(rng, 0, 0);
+
+        auto changed = b.reveal(0, 0);
+
+        if (b.at(0, 0).adjacent == 0) {
+            // BFS för att hitta hela 0-komponenten
+            std::vector<Pos> queue;
+            queue.push_back({0, 0});
+            std::vector<bool> visited(5 * 5, false);
+            visited[0] = true;
+            std::vector<Pos> component;
+
+            while (!queue.empty()) {
+                Pos cur = queue.back();
+                queue.pop_back();
+                component.push_back(cur);
+
+                for (int dr = -1; dr <= 1; ++dr) {
+                    for (int dc = -1; dc <= 1; ++dc) {
+                        if (dr == 0 && dc == 0) continue;
+                        int nc = cur.col + dc;
+                        int nr = cur.row + dr;
+                        if (nc >= 0 && nc < 5 && nr >= 0 && nr < 5) {
+                            int nidx = nr * 5 + nc;
+                            if (!visited[nidx] && !b.at(nc, nr).mine && b.at(nc, nr).adjacent == 0) {
+                                visited[nidx] = true;
+                                queue.push_back({nc, nr});
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Lägg till randceller (grannar till komponenten med adjacent > 0, ej mina)
+            std::set<Pos> expectedSet(component.begin(), component.end());
+            for (auto& cp : component) {
+                auto nbs = b.neighbors(cp.col, cp.row);
+                for (auto& nb : nbs) {
+                    const Cell& nc = b.at(nb.col, nb.row);
+                    if (!nc.mine && nc.adjacent > 0) {
+                        expectedSet.insert({nb.col, nb.row});
+                    }
+                }
+            }
+
+            // Bygg actual mängd från changed
+            std::set<Pos> actualSet(changed.begin(), changed.end());
+
+            // Jämför exakt — samma storlek och samma element
+            QCOMPARE(static_cast<int>(actualSet.size()), static_cast<int>(expectedSet.size()));
+            for (auto& p : expectedSet) {
+                QVERIFY(actualSet.count({p.col, p.row}) > 0);
+            }
+        }
     }
 };
 

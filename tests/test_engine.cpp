@@ -494,42 +494,56 @@ private slots:
         engine.reveal(2, 2);
         QCOMPARE(engine.status(), GameStatus::Playing);
 
-        // Hitta en öppen cell med adjacent > 0, placera alla flaggor korrekt
+        // Hitta en öppen cell med adjacent > 0, placera alla flaggor korrekt, verkställ chord
         bool found = false;
+        int chordCol = -1, chordRow = -1;
+        int adjCount = 0;
         for (int r = 0; r < 5; ++r) {
             if (found) break;
             for (int c = 0; c < 5; ++c) {
                 if (engine.board().at(c, r).state == CellState::Revealed &&
                     engine.board().adjacentAt(c, r) > 0) {
-                    auto nbs = engine.board().neighbors(c, r);
-                    int adj = engine.board().adjacentAt(c, r);
-                    int flagsBefore = engine.minesRemaining();
-                    for (auto& nb : nbs) {
-                        if (engine.board().at(nb.col, nb.row).mine) {
-                            engine.toggleFlag(nb.col, nb.row);
-                        }
-                    }
-                    int flagsPlaced = flagsBefore - engine.minesRemaining();
-
-                    if (flagsPlaced == adj && engine.status() == GameStatus::Playing) {
-                        int revealedBefore = engine.board().revealedSafeCount();
-                        engine.chord(c, r);
-                        int revealedAfter = engine.board().revealedSafeCount();
-                        // Chord lyckades → fler öppnade celler (>),
-                        // chord nekas → samma antal (==)
-                        if (revealedAfter <= revealedBefore) {
-                            QSKIP("Chord was denied — not enough flags placed correctly");
-                        }
-                        QVERIFY2(revealedAfter > revealedBefore,
-                                 qPrintable(QString("Chord: %1→%2 cells, expected increase")
-                                            .arg(revealedBefore).arg(revealedAfter)));
-                    }
+                    chordCol = c;
+                    chordRow = r;
+                    adjCount = engine.board().adjacentAt(c, r);
                     found = true;
                     break;
                 }
             }
         }
         QVERIFY(found);
+
+        // Placera alla flaggor korrekt runt cellen
+        int flagsBefore = engine.minesRemaining();
+        auto nbs = engine.board().neighbors(chordCol, chordRow);
+        for (auto& nb : nbs) {
+            if (engine.board().at(nb.col, nb.row).mine) {
+                engine.toggleFlag(nb.col, nb.row);
+            }
+        }
+        int flagsPlaced = flagsBefore - engine.minesRemaining();
+        QCOMPARE(flagsPlaced, adjCount);
+
+        // Kontrollera antal upptäckta säkra celler innan chord
+        int revealedBefore = engine.board().revealedSafeCount();
+
+        // Verkställ chord
+        bool result = engine.chord(chordCol, chordRow);
+        QVERIFY(result);
+
+        // Chorden ska ha öppnat minst EN ny granne
+        int revealedAfter = engine.board().revealedSafeCount();
+        QVERIFY2(revealedAfter > revealedBefore,
+                 qPrintable(QString("Chord: %1→%2 cells, expected increase")
+                            .arg(revealedBefore).arg(revealedAfter)));
+
+        // Alla grannar som inte är minor ska vara öppnade
+        for (auto& nb : nbs) {
+            const Cell& nc = engine.board().at(nb.col, nb.row);
+            if (!nc.mine) {
+                QCOMPARE(static_cast<int>(nc.state), static_cast<int>(CellState::Revealed));
+            }
+        }
     }
 
     // ---- face pressed ----

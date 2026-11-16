@@ -21,27 +21,16 @@ MainWindow::MainWindow(GameEngine& engine, Settings& settings, QWidget* parent)
     setWindowTitle("Minesweeper");
     setFocusPolicy(Qt::StrongFocus);
 
-    timer_->setInterval(1000);
+    timer_->setInterval(200);
     connect(timer_, &QTimer::timeout, this, [this]() {
-        if (engine_.status() == GameStatus::Playing) {
-            engine_.tick();
-            update();
-        } else if (engine_.status() == GameStatus::Won) {
-            // Spara bästa tid vid vinst
-            settings_.saveBestTime(engine_.difficulty().cols,
-                                   engine_.difficulty().rows,
-                                   engine_.difficulty().mines,
-                                   engine_.elapsedSeconds());
-            timer_->stop();
-            update();
-        }
+        syncGameClockAndOutcome();
+        update();
     });
 
     setupMenus();
     engine_.setAllowQuestionMarks(settings_.allowQuestionMarks());
 
-    const Difficulty& d = settings_.difficulty();
-    resize(16 * d.cols + 20, 16 * d.rows + 79);
+    applyDifficultySize();
 
     newGame();
     updateDifficultyRadioButtons();
@@ -69,6 +58,10 @@ void MainWindow::setupMenus() {
 
     gameMenu_ = new QMenu("&Game", this);
     gameMenu_->setStyleSheet(menuStyle);
+    connect(gameMenu_, &QMenu::aboutToHide, this, [this]() {
+        openMenu_ = -1;
+        update();
+    });
 
     {
         QAction* newAction = gameMenu_->addAction("&New");
@@ -124,6 +117,10 @@ void MainWindow::setupMenus() {
 
     helpMenu_ = new QMenu("&Help", this);
     helpMenu_->setStyleSheet(menuStyle);
+    connect(helpMenu_, &QMenu::aboutToHide, this, [this]() {
+        openMenu_ = -1;
+        update();
+    });
     {
         QAction* aboutAction = helpMenu_->addAction("&About");
         aboutAction->setShortcutContext(Qt::WindowShortcut);
@@ -146,6 +143,9 @@ void MainWindow::newGame() {
     chordPreviewCells_.clear();
     openMenu_ = -1;
     focusPos_ = QPoint(0, 0);   // Återställ fokus till (0,0)
+    baseSeconds_ = 0;
+    bestTimeRecorded_ = false;
+    playClock_.invalidate();
     update();
 }
 
@@ -154,7 +154,7 @@ void MainWindow::newGameBeginner() {
     settings_.setDifficulty(d);
     newGame();
     updateDifficultyRadioButtons();
-    resize(16 * d.cols + 20, 16 * d.rows + 79);
+    applyDifficultySize();
 }
 
 void MainWindow::newGameIntermediate() {
@@ -162,7 +162,7 @@ void MainWindow::newGameIntermediate() {
     settings_.setDifficulty(d);
     newGame();
     updateDifficultyRadioButtons();
-    resize(16 * d.cols + 20, 16 * d.rows + 79);
+    applyDifficultySize();
 }
 
 void MainWindow::newGameExpert() {
@@ -170,7 +170,7 @@ void MainWindow::newGameExpert() {
     settings_.setDifficulty(d);
     newGame();
     updateDifficultyRadioButtons();
-    resize(16 * d.cols + 20, 16 * d.rows + 79);
+    applyDifficultySize();
 }
 
 void MainWindow::newGameCustom() {
@@ -185,7 +185,7 @@ void MainWindow::newGameCustom() {
             settings_.setDifficulty(d);
             newGame();
             updateDifficultyRadioButtons();
-            resize(16 * d.cols + 20, 16 * d.rows + 79);
+            applyDifficultySize();
         }
     }
 }
@@ -240,14 +240,23 @@ void MainWindow::showAbout() {
 void MainWindow::openGameMenu() {
     openMenu_ = 0;
     if (gameMenu_) {
-        gameMenu_->popup(mapToGlobal(QPoint(0, 19)));
+        // C3: Game-popup vid mapToGlobal(QPoint(gameRect.x(), 19))
+        // gameRect = (4, 0, fontAdvance("Game"), 19) — men popup börjar vid x=4
+        gameMenu_->popup(mapToGlobal(QPoint(4, 19)));
     }
 }
 
 void MainWindow::openHelpMenu() {
     openMenu_ = 1;
     if (helpMenu_) {
-        helpMenu_->popup(mapToGlobal(QPoint(0, 19)));
+        // C3: Help-popup vid mapToGlobal(QPoint(helpRect.x(), 19))
+        QFont menuFont("Sans");
+        menuFont.setPixelSize(11);
+        menuFont.setStyleStrategy(QFont::NoAntialias);
+        QFontMetrics fm(menuFont);
+        int gameW = fm.horizontalAdvance("Game");
+        int helpX = 4 + gameW + 16;
+        helpMenu_->popup(mapToGlobal(QPoint(helpX, 19)));
     }
 }
 
@@ -258,7 +267,8 @@ bool MainWindow::isOnMenuBar(QPoint pos) const {
 int MainWindow::menuBarHitTest(QPoint pos) const {
     if (!isOnMenuBar(pos)) return -1;
 
-    QFont menuFont("Sans", 11);
+    QFont menuFont("Sans");
+    menuFont.setPixelSize(11);
     menuFont.setStyleStrategy(QFont::NoAntialias);
     QFontMetrics fm(menuFont);
     int gameX = 4;
@@ -274,11 +284,11 @@ int MainWindow::menuBarHitTest(QPoint pos) const {
 // ---- Layout ----
 
 int MainWindow::clientW() const {
-    return 16 * engine_.difficulty().cols + 20;
+    return 16 * engine_.board().cols() + 20;
 }
 
 int MainWindow::clientH() const {
-    return 16 * engine_.difficulty().rows + 79;
+    return 16 * engine_.board().rows() + 79;
 }
 
 // Delad layout — samma funktion som GameRenderer::renderGame använder.
@@ -289,8 +299,8 @@ Theme::TopPanelLayout MainWindow::topPanelLayout() const {
 int MainWindow::colRowFromPoint(QPoint pt, int& outCol, int& outRow) const {
     int c = boardInnerX();
     int r = boardInnerY();
-    int cols = engine_.difficulty().cols;
-    int rows = engine_.difficulty().rows;
+    int cols = engine_.board().cols();
+    int rows = engine_.board().rows();
 
     // Kontrollera att punkten är inom brädets rektangel FÖRE division
     // för att undvika truncation-mot-noll som ger (9-10)/16 == 0.
@@ -355,7 +365,6 @@ void MainWindow::mousePressEvent(QMouseEvent* ev) {
 
     // Avsluta aktiv meny
     openMenu_ = -1;
-    activeMenu_ = nullptr;
 
     // Menyradshittest — öppna meny istället för att påverka brädet
     if (isOnMenuBar(local)) {
@@ -376,7 +385,12 @@ void MainWindow::mousePressEvent(QMouseEvent* ev) {
     }
 
     // Mittenknapp → chord med förhandsvisning (verkställ vid release)
+    // B2: Börja inte mitten-chord om tvåknappschord redan pågår
     if (ev->button() == Qt::MiddleButton) {
+        if (mouse_.chordActive) {
+            // Ignorera mitten om tvåknappschord redan pågår
+            return;
+        }
         int col, row;
         if (colRowFromPoint(local, col, row) == 0) {
             // Förhandsvisning vid press
@@ -499,7 +513,6 @@ void MainWindow::mouseMoveEvent(QMouseEvent* ev) {
 
 void MainWindow::onLeftDown(int col, int row) {
     mouse_.leftDown = true;
-    mouse_.validGesture = false;
     mouse_.previewCol = col;
     mouse_.previewRow = row;
     mouse_.globalStart = QCursor::pos();
@@ -510,7 +523,7 @@ void MainWindow::onLeftDown(int col, int row) {
 
     if (mouse_.rightDown && cell.state == CellState::Revealed && cell.adjacent > 0) {
         mouse_.chordActive = true;
-        mouse_.validGesture = true;
+        mouse_.chordConsumed = false;  // Reset — chord ej ännu verkställd
         handleChordPreview(col, row);
         engine_.setFacePressed(true);
         update();
@@ -527,14 +540,13 @@ void MainWindow::onRightUp() {
         int col = mouse_.previewCol;
         int row = mouse_.previewRow;
         onChord(col, row);
-        mouse_.chordActive = false;
-        chordPreviewCells_.clear();
+        // chordConsumed sätts i onChord, chordActive nollställd där
     }
 }
 
 void MainWindow::onLeftUp(int col, int row, bool pressedInside) {
-    if (col >= 0 && col < engine_.difficulty().cols &&
-        row >= 0 && row < engine_.difficulty().rows) {
+    if (col >= 0 && col < engine_.board().cols() &&
+        row >= 0 && row < engine_.board().rows()) {
         engine_.setFacePressed(false);
     }
     update();
@@ -548,14 +560,8 @@ void MainWindow::onLeftUp(int col, int row, bool pressedInside) {
     if (mouse_.chordActive) {
         mouse_.chordActive = false;
         chordPreviewCells_.clear();
-        engine_.chord(col, row);
-        if (engine_.status() == GameStatus::Won || engine_.status() == GameStatus::Lost) {
-            timer_->stop();
-        } else {
-            // Chord — timer kan redan vara igång, starta ej om
-            // (timer startas endast vid Ready→Playing)
-        }
-        update();
+        onChord(col, row);
+        // chordConsumed sätts i onChord, syncGameClockAndOutcome anropas där
         return;
     }
 
@@ -570,14 +576,10 @@ void MainWindow::onLeftUp(int col, int row, bool pressedInside) {
 
     if (cell.state == CellState::Hidden) {
         engine_.reveal(col, row);
-        // Timer: endast start vid Ready→Playing övergång
-        if (engine_.status() == GameStatus::Playing && !timer_->isActive()) {
-            timer_->start();
-        } else {
-            timer_->stop();
-        }
     }
 
+    // A2: Centraliserad statusövergång
+    syncGameClockAndOutcome();
     chordPreviewCells_.clear();
     update();
 }
@@ -585,8 +587,7 @@ void MainWindow::onLeftUp(int col, int row, bool pressedInside) {
 void MainWindow::onRightDown(int col, int row) {
     mouse_.rightDown = true;
     if (mouse_.leftDown) {
-        mouse_.chordActive = true;
-        mouse_.validGesture = true;
+        mouse_.chordConsumed = false;  // Reset — chord ej ännu verkställd
         handleChordPreview(col, row);
         update();
         return;
@@ -624,10 +625,19 @@ void MainWindow::onChord(int col, int row) {
     if (engine_.status() != GameStatus::Playing) return;
 
     engine_.chord(col, row);
-    // Timer startas endast vid Ready→Playing; chord sker bara i Playing.
-    if (engine_.status() == GameStatus::Won || engine_.status() == GameStatus::Lost) {
-        timer_->stop();
-    }
+
+    // B1: Sätt chordConsumed — nästa release får ENDAST nollställa knappar
+    mouse_.chordConsumed = true;
+    mouse_.chordActive = false;
+    mouse_.midButtonDown = false;
+    mouse_.midButtonCol = -1;
+    mouse_.midButtonRow = -1;
+    mouse_.previewCol = -1;
+    mouse_.previewRow = -1;
+    chordPreviewCells_.clear();
+
+    // A2: Centraliserad statusövergång
+    syncGameClockAndOutcome();
     update();
 }
 
@@ -649,8 +659,8 @@ void MainWindow::keyPressEvent(QKeyEvent* ev) {
         focusVisible_ = true;
         update();
         return;
-    } else if (ev->key() == Qt::Key_Right) {
-        focusPos_.rx() = std::min(engine_.difficulty().cols - 1, focusPos_.x() + 1);
+    } else     if (ev->key() == Qt::Key_Right) {
+        focusPos_.rx() = std::min(engine_.board().cols() - 1, focusPos_.x() + 1);
         focusVisible_ = true;
         update();
         return;
@@ -660,7 +670,7 @@ void MainWindow::keyPressEvent(QKeyEvent* ev) {
         update();
         return;
     } else if (ev->key() == Qt::Key_Down) {
-        focusPos_.ry() = std::min(engine_.difficulty().rows - 1, focusPos_.y() + 1);
+        focusPos_.ry() = std::min(engine_.board().rows() - 1, focusPos_.y() + 1);
         focusVisible_ = true;
         update();
         return;
@@ -668,10 +678,15 @@ void MainWindow::keyPressEvent(QKeyEvent* ev) {
         int col = focusPos_.x();
         int row = focusPos_.y();
         if (engine_.board().inBounds(col, row)) {
+            if (engine_.status() == GameStatus::Ready) {
+                // Ready→Playing: starta verklig tid
+                baseSeconds_ = 0;
+                playClock_.restart();
+            }
             engine_.reveal(col, row);
-            if (engine_.status() == GameStatus::Playing) timer_->start();
-            else { timer_->stop(); }
         }
+        // A2: Centraliserad statusövergång
+        syncGameClockAndOutcome();
         update();  // Rita slutläget omedelbart
         return;
     } else if (ev->key() == Qt::Key_F) {
@@ -691,4 +706,40 @@ void MainWindow::focusOutEvent(QFocusEvent*) {
     // Dölj fokusmarkering när widgeten inte har fokus
     focusVisible_ = false;
     update();
+}
+
+// ---- A2: Centraliserad statusövergång och timer ----
+
+void MainWindow::syncGameClockAndOutcome() {
+    GameStatus status = engine_.status();
+    if (status == GameStatus::Playing) {
+        // Uppdatera motorns elapsed från verklig förfluten tid
+        int additional = 0;
+        if (playClock_.isValid()) {
+            additional = static_cast<int>(playClock_.elapsed() / 1000);
+        }
+        engine_.setElapsedSeconds(baseSeconds_ + additional);
+        // Starta timer endast om den inte redan är aktiv
+        if (!timer_->isActive()) {
+            timer_->start();
+        }
+    } else {
+        // Stanna timer om den är aktiv
+        if (timer_->isActive()) {
+            timer_->stop();
+        }
+        // Spara bästa tid exakt en gång vid vinst
+        if (status == GameStatus::Won && !bestTimeRecorded_) {
+            settings_.saveBestTime(engine_.board().cols(),
+                                   engine_.board().rows(),
+                                   engine_.board().mineCount(),
+                                   engine_.elapsedSeconds());
+            bestTimeRecorded_ = true;
+        }
+    }
+}
+
+void MainWindow::applyDifficultySize() {
+    const Difficulty& d = settings_.difficulty();
+    setFixedSize(16 * d.cols + 20, 16 * d.rows + 79);
 }

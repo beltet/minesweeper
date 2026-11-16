@@ -49,6 +49,16 @@ add_executable(minesweeper
 )
 target_link_libraries(minesweeper PRIVATE Qt6::Widgets minesweeper_core minesweeper_ui)
 
+# ---- Installation (G1) ----
+include(GNUInstallDirs)
+install(TARGETS minesweeper RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES
+    README.md
+    docs/UI_SPEC.md
+    KNOWN_LIMITATIONS.md
+    DESTINATION ${CMAKE_INSTALL_DOCDIR}
+)
+
 # ---- Tests (kräver Qt6::Test) ----
 option(BUILD_TESTING "Build unit tests" ON)
 if(BUILD_TESTING)

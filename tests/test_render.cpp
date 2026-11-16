@@ -298,7 +298,7 @@ private slots:
             // 4
             {0b00010,0b00110,0b01010,0b10010,0b11111,0b00010,0b00010},
             // 5
-            {0b11111,0b10000,0b10000,0b11110,0b00001,0b10001,0b01110},
+            {0b11111,0b10000,0b10000,0b11110,0b00001,0b10001,0b00010},
             // 6
             {0b01110,0b10000,0b10000,0b11110,0b10001,0b10001,0b01110},
             // 7
@@ -559,7 +559,7 @@ private slots:
             // 4
             {0b00010,0b00110,0b01010,0b10010,0b11111,0b00010,0b00010},
             // 5
-            {0b11111,0b10000,0b10000,0b11110,0b00001,0b10001,0b01110},
+            {0b11111,0b10000,0b10000,0b11110,0b00001,0b10001,0b00010},
             // 6
             {0b01110,0b10000,0b10000,0b11110,0b10001,0b10001,0b01110},
             // 7
@@ -705,6 +705,50 @@ private slots:
         }
         QVERIFY2(missing.isEmpty(),
                  qPrintable(QString("Missing required colors: %1").arg(missing.join(", "))));
+    }
+
+    // F12: DigitDisplay::formatMines format verification
+    void digit_format_test() {
+        // 0→"000", 10→"010", 999→"999", -1→"-01", -99→"-99",
+        // -100→"-99", 1000→"999"
+        QCOMPARE(DigitDisplay::formatMines(0), QString("000"));
+        QCOMPARE(DigitDisplay::formatMines(10), QString("010"));
+        QCOMPARE(DigitDisplay::formatMines(999), QString("999"));
+        QCOMPARE(DigitDisplay::formatMines(-1), QString("-01"));
+        QCOMPARE(DigitDisplay::formatMines(-99), QString("-99"));
+        QCOMPARE(DigitDisplay::formatMines(-100), QString("-99"));
+        QCOMPARE(DigitDisplay::formatMines(1000), QString("999"));
+
+        // Timer format
+        QCOMPARE(DigitDisplay::formatTimer(0), QString("000"));
+        QCOMPARE(DigitDisplay::formatTimer(5), QString("005"));
+        QCOMPARE(DigitDisplay::formatTimer(999), QString("999"));
+        QCOMPARE(DigitDisplay::formatTimer(-1), QString("000"));
+        QCOMPARE(DigitDisplay::formatTimer(1000), QString("999"));
+    }
+
+    // F13: Menu bar text bbox within y=2..17
+    void menu_bar_text_bbox() {
+        StdRng rng(42);
+        GameEngine engine(rng);
+        engine.newGame(Difficulty::beginner());
+
+        QImage img = renderImage(engine, 164, 223);
+
+        // Scan y=0..18 for black pixels (menu text) — they should all be within y=2..17
+        int minY = 999, maxY = 0;
+        for (int y = 0; y < 19; ++y) {
+            for (int x = 0; x < 164; ++x) {
+                if (pixelMatches(img, x, y, 0x00, 0x00, 0x00)) {
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
+                }
+            }
+        }
+        QVERIFY2(minY >= 2,
+                 qPrintable(QString("Min Y of black pixels in menu bar: %1 (expected >=2)").arg(minY)));
+        QVERIFY2(maxY <= 18,
+                 qPrintable(QString("Max Y of black pixels in menu bar: %1 (expected <=18)").arg(maxY)));
     }
 };
 

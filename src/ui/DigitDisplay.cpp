@@ -56,7 +56,7 @@ void DigitDisplay::drawDigit(QPainter& p, int localX, int localY, char digit) {
 void DigitDisplay::drawDisplay(QPainter& p, int x, int y, int w, int h, const QString& text) {
     // Klipp så inga segment ritas utanför display-rectangeln.
     p.save();
-    p.setClipRect(x, y, w, h);
+    p.setClipRect(x, y, w, h, Qt::IntersectClip);
 
     // text är 2-3 tecken (000-999 eller -01--99)
     // Rita svart bakgrund

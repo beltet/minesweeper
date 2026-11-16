@@ -102,7 +102,7 @@ void SmileyButton::drawFace(QPainter& p, int faceX, int faceY, SmileyFace face) 
 void SmileyButton::drawButton(QPainter& p, QRect rect, SmileyFace face, bool pressed) {
     // Klipp så att inget ritas utanför knappens rektangel.
     p.save();
-    p.setClipRect(rect);
+    p.setClipRect(rect, Qt::IntersectClip);
 
     if (pressed) {
         Bevel::drawSunken(p, rect, 2);

@@ -46,7 +46,9 @@
 
 ## Timer
 
-- Timern startar endast vid första giltiga öppning (Ready → Playing).
+- Timern startar endast vid första giltiga öppning (Ready → Playing) med verklig
+  förfluten tid via `QElapsedTimer`, 200 ms upplösning, display i hela sekunder
+  0..999. Stannar vid förlust eller vinst. Bästa tid sparas automatiskt vid vinst.
   Den startas inte vid chord, flaggning eller menyinteraktion.
 
 ## Skärmbildsläge
