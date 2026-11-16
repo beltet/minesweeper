@@ -1,0 +1,54 @@
+#include "Settings.h"
+
+Settings::Settings()
+    : qs_(Settings::org(), Settings::app()) {}
+
+Settings& Settings::instance() {
+    static Settings s;
+    return s;
+}
+
+Difficulty Settings::difficulty() const {
+    int c = qs_.value("difficulty/cols", 9).toInt();
+    int r = qs_.value("difficulty/rows", 9).toInt();
+    int m = qs_.value("difficulty/mines", 10).toInt();
+    Difficulty d; d.cols = c; d.rows = r; d.mines = m;
+    return d;
+}
+
+void Settings::setDifficulty(const Difficulty& d) {
+    qs_.setValue("difficulty/cols", d.cols);
+    qs_.setValue("difficulty/rows", d.rows);
+    qs_.setValue("difficulty/mines", d.mines);
+}
+
+bool Settings::allowQuestionMarks() const {
+    return qs_.value("marks/question", true).toBool();
+}
+
+void Settings::setAllowQuestionMarks(bool v) {
+    qs_.setValue("marks/question", v);
+}
+
+QString Settings::bestTime(int cols, int rows, int mines) const {
+    QString key = QString("best/%1x%2x%3").arg(cols).arg(rows).arg(mines);
+    int t = qs_.value(key, -1).toInt();
+    if (t < 0) return QString();
+    return QString("%1 s").arg(t);
+}
+
+void Settings::saveBestTime(int cols, int rows, int mines, int seconds) {
+    QString key = QString("best/%1x%2x%3").arg(cols).arg(rows).arg(mines);
+    int current = qs_.value(key, -1).toInt();
+    if (current < 0 || seconds < current) {
+        qs_.setValue(key, seconds);
+    }
+}
+
+QString Settings::org() {
+    return "AgentTeam";
+}
+
+QString Settings::app() {
+    return "Minesweeper";
+}

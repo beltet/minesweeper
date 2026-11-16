@@ -1,0 +1,4 @@
+build/
+*.pro.user
+*.pyc
+__pycache__/
