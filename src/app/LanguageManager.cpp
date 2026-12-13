@@ -31,7 +31,6 @@ static QMap<QString, QString> sv_catalogue() {
     m["Rows:"] = "Rader:";
     m["Mines:"] = "Minor:";
     m["Ok"] = "Ok";
-    m["Cancel"] = "Avbryt";
     m["Minesweeper"] = "Minröjning";
     m["No best times saved."] = "Inga bästa tider sparade.";
     m["Best Times"] = "Bästa tider";
@@ -109,9 +108,6 @@ bool LanguageManager::setLanguage(Lang lang) {
     if (lang == lang_) return false;
     lang_ = lang;
     save();
-    // Reinstall translator on the application
-    QCoreApplication::installTranslator(nullptr);  // remove any old
-    // Our static tr() doesn't use QTranslator; we just update the catalogue
     return true;
 }
 

@@ -1,9 +1,6 @@
 #pragma once
 
-#include <QTranslator>
 #include <QSettings>
-#include <QStringList>
-#include <QCoreApplication>
 
 // LanguageManager — singleton for en/sv language switching.
 // Uses static tr() catalogue (no external .qm files required).
@@ -17,8 +14,7 @@ public:
 
     Lang language() const { return lang_; }
 
-    // Set language and install/update the static translator.
-    // Returns true if the language changed.
+    // Set language. Returns true if the language changed.
     bool setLanguage(Lang lang);
 
     // Translate a string using the current language.

@@ -1560,7 +1560,6 @@ private slots:
         // Board inner at (10, 69), tile 16px
         // col = (srcX - 10)/16, row = (srcY - 69)/16
         int expectedCol = (srcX - Theme::BOARD_INNER_X) / 16;
-        int expectedRow = (srcY - Theme::BOARD_INNER_Y) / 16;
         if (rc == 0) {
             QVERIFY2(col == expectedCol,
                      qPrintable(QString("Expected col=%1, got %2").arg(expectedCol).arg(col)));

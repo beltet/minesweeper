@@ -76,11 +76,8 @@ bool GameEngine::toggleFlag(int col, int row) {
     // Bounds check — ogiltig koordinat är no-op, aldrig starta spelet.
     if (!board_.inBounds(col, row)) return false;
 
-    bool changed = board_.toggleFlag(col, row, allowQuestion_);
-    if (changed && status_ == GameStatus::Playing) {
-        checkWin();
-    }
-    return changed;
+    // Flaggning revelations aldrig en cell och kan därför inte uppnå vinstvillkoret.
+    return board_.toggleFlag(col, row, allowQuestion_);
 }
 
 bool GameEngine::chord(int col, int row) {

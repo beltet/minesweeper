@@ -31,12 +31,10 @@ static bool parseDifficulty(const QString &s, Difficulty &out) {
 // State-validering: inline i main() — "fresh/playing/lost/won".
 
 static void setScreenshotState(GameEngine& engine, const Difficulty& d,
-                                const QString &state, uint32_t seed) {
+                                const QString &state) {
     engine.newGame(d);
     if (state == "fresh") return;
 
-    // Enkel RNG på stacken — ingen heap-allokering.
-    StdRng rng(seed);
     if (state == "playing") {
         engine.reveal(2, 2);
         if (engine.status() == GameStatus::Playing) {
@@ -145,18 +143,19 @@ int main(int argc, char* argv[]) {
     uint32_t seed = static_cast<uint32_t>(seedLL);
 
     QString screenshotPath = parser.value(screenshotOpt);
+    if (!parser.value(stateOpt).isEmpty() && screenshotPath.isEmpty()) {
+        qWarning("--state kräver --screenshot — state ignoreras.");
+    }
 
     if (!screenshotPath.isEmpty()) {
         // Screenshot mode: render direkt till QImage via renderGame().
-        Settings::instance();
-
         Difficulty diff;
         parseDifficulty(parser.value(difficultyOpt), diff);
 
         // RNG på stacken — ingen heap, ingen ägarlek.
         StdRng rng(seed);
         GameEngine engine(rng);
-        setScreenshotState(engine, diff, parser.value(stateOpt), seed);
+        setScreenshotState(engine, diff, parser.value(stateOpt));
 
         int cw = 16 * diff.cols + 20;
         int ch = 16 * diff.rows + 79;
@@ -178,9 +177,6 @@ int main(int argc, char* argv[]) {
 
     // Normal GUI-läge
     Settings& settings = Settings::instance();
-
-    // Load saved language (persists ui/language in QSettings)
-    LanguageManager::instance().load();
 
     // Stack-allocated RNG — ingen heap, ingen ägarlek.
     StdRng rng(seed);

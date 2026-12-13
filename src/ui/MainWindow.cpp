@@ -134,7 +134,7 @@ private:
 // Helper: rebuild LUT cache when source or physical size changes.
 // Returns true if the cache was rebuilt.
 // If explicitDpr > 0, use it instead of devicePixelRatioF().
-bool MainWindow::rebuildLutCache(qreal explicitDpr) {
+bool MainWindow::rebuildLutCache(qreal explicitDpr) const {
     int logicalW = clientW();
     int logicalH = clientH();
     // Scaled logical target
@@ -831,11 +831,10 @@ void MainWindow::showAbout() {
 }
 
 void MainWindow::onScaleChange(int idx) {
-    static constexpr double values[] = {1.0, 1.5, 2.0, 2.5, 3.0};
-    double newScale = values[idx];
+    double newScale = Settings::kScales[idx];
     settings_.setScale(newScale);
     currentScale_ = newScale;
-    for (int i = 0; i < 5; ++i)
+    for (int i = 0; i < static_cast<int>(Settings::kScales.size()); ++i)
         scaleActions_[i]->setChecked(i == idx);
     applyPopupStyle(newScale);
     applyDifficultySize();
@@ -937,16 +936,12 @@ QPoint MainWindow::logicalPos(QPointF pos, qreal dpr) const {
     if (dpr < 0) dpr = devicePixelRatioF();
 
     // Build/rebuild LUT if dimensions or DPR changed.
-    MainWindow* mw = const_cast<MainWindow*>(this);
-    if (mw->_xMap.empty() || mw->_yMap.empty()) {
-        mw->rebuildLutCache(dpr);
-    } else if (!qFuzzyCompare(mw->_lutDpr, dpr)) {
-        // DPR changed since last LUT build — rebuild.
-        mw->rebuildLutCache(dpr);
+    if (_xMap.empty() || _yMap.empty() || !qFuzzyCompare(_lutDpr, dpr)) {
+        rebuildLutCache(dpr);
     }
 
     // Use the LUT lookup with DPR-aware device pixel mapping.
-    auto result = InputMapping::sourcePixelAt(pos, size(), dpr, mw->_xMap, mw->_yMap);
+    auto result = InputMapping::sourcePixelAt(pos, size(), dpr, _xMap, _yMap);
     if (result.has_value()) {
         return result.value();
     }
@@ -1048,8 +1043,8 @@ void MainWindow::mouseReleaseEvent(QMouseEvent* ev) {
         }
         int col = -1, row = -1;
         colRowFromPoint(local, col, row);
-        bool inside = (col >= 0 && col < engine_.difficulty().cols &&
-                       row >= 0 && row < engine_.difficulty().rows);
+        bool inside = (col >= 0 && col < engine_.board().cols() &&
+                       row >= 0 && row < engine_.board().rows());
         if (inside && mouse_.leftDown && mouse_.rightDown && mouse_.chordActive) {
             if (col == mouse_.previewCol && row == mouse_.previewRow) {
                 onLeftUp(col, row, true); return;
@@ -1068,8 +1063,8 @@ void MainWindow::mouseReleaseEvent(QMouseEvent* ev) {
         if (mouse_.leftDown && mouse_.chordActive && mouse_.rightDown) {
             int col = -1, row = -1;
             colRowFromPoint(local, col, row);
-            bool inside = (col >= 0 && col < engine_.difficulty().cols &&
-                           row >= 0 && row < engine_.difficulty().rows);
+            bool inside = (col >= 0 && col < engine_.board().cols() &&
+                           row >= 0 && row < engine_.board().rows());
             if (inside && (col == mouse_.previewCol && row == mouse_.previewRow)) {
                 onRightUp();
                 mouse_.rightDown = false; return;
@@ -1118,13 +1113,11 @@ void MainWindow::onLeftDown(int col, int row) {
     mouse_.leftDown = true;
     mouse_.previewCol = col;
     mouse_.previewRow = row;
-    mouse_.globalStart = QCursor::pos();
     const Board& board = engine_.board();
     if (!board.inBounds(col, row)) return;
     const Cell& cell = board.at(col, row);
     if (mouse_.rightDown && cell.state == CellState::Revealed && cell.adjacent > 0) {
         mouse_.chordActive = true;
-        mouse_.chordConsumed = false;
         handleChordPreview(col, row);
         engine_.setFacePressed(true);
         update();
@@ -1159,7 +1152,6 @@ void MainWindow::onLeftUp(int col, int row, bool pressedInside) {
         return;
     }
     if (mouse_.rightDown) {
-        mouse_.chordConsumed = true;
         mouse_.leftDown = mouse_.rightDown = false;
         mouse_.previewCol = mouse_.previewRow = -1;
         chordPreviewCells_.clear();
@@ -1191,7 +1183,6 @@ void MainWindow::onRightDown(int col, int row) {
             const Cell& cell = b.at(col, row);
             if (cell.state == CellState::Revealed && cell.adjacent > 0) {
                 mouse_.chordActive = true;
-                mouse_.chordConsumed = false;
                 handleChordPreview(col, row);
             }
         }
@@ -1228,7 +1219,6 @@ void MainWindow::onChord(int col, int row) {
                  engine_.status() == GameStatus::Playing);
     }
     if (valid) engine_.chord(col, row);
-    mouse_.chordConsumed = true;
     mouse_.leftDown = false;
     mouse_.rightDown = false;
     mouse_.chordActive = false;
@@ -1259,7 +1249,8 @@ void MainWindow::keyPressEvent(QKeyEvent* ev) {
     } else if (ev->key() == Qt::Key_Down) {
         focusPos_.ry() = std::min(engine_.board().rows() - 1, focusPos_.y() + 1);
         focusVisible_ = true; update(); return;
-    } else if (ev->key() == Qt::Key_Space || ev->key() == Qt::Key_Return) {
+    } else if (ev->key() == Qt::Key_Space || ev->key() == Qt::Key_Return ||
+               ev->key() == Qt::Key_Enter) {
         int col = focusPos_.x(), row = focusPos_.y();
         if (engine_.board().inBounds(col, row)) {
             if (engine_.status() == GameStatus::Ready) {

@@ -147,15 +147,15 @@ std::vector<Pos> Board::reveal(int col, int row) {
 }
 
 void Board::floodReveal(int col, int row, std::vector<Pos>& out) {
-    // BFS
-    std::vector<Pos> queue;
-    queue.push_back({col, row});
+    // DFS (stack: push_back/pop_back)
+    std::vector<Pos> stack;
+    stack.push_back({col, row});
 
     std::vector<bool> visited(cols_ * rows_, false);
 
-    while (!queue.empty()) {
-        Pos cur = queue.back();
-        queue.pop_back();
+    while (!stack.empty()) {
+        Pos cur = stack.back();
+        stack.pop_back();
 
         int idx = cur.row * cols_ + cur.col;
         if (visited[idx]) continue;
@@ -180,7 +180,7 @@ void Board::floodReveal(int col, int row, std::vector<Pos>& out) {
                 int nidx = nb.row * cols_ + nb.col;
                 if (!visited[nidx] && cells_[nidx].state != CellState::Flagged
                     && cells_[nidx].state != CellState::Question) {
-                    queue.push_back(nb);
+                    stack.push_back(nb);
                 }
             }
         }

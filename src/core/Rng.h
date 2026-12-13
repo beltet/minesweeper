@@ -33,6 +33,9 @@ inline SeqRng::SeqRng(std::vector<int> values)
     : values_(std::move(values)) {}
 
 inline int SeqRng::uniform(int n) {
+    if (values_.empty()) {
+        return 0;
+    }
     int v = values_[i_ % values_.size()];
     ++i_;
     return (v < 0) ? (-(v % n)) % n : (v % n);

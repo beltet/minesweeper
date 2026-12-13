@@ -909,16 +909,15 @@ private slots:
             QCOMPARE(img.height(), sz.toInt());
 
             // Verify content: all resource images should have non-trivial content
-            // (non-transparent pixels, at least some dark and some light).
+            // (non-transparent pixels, at least some dark).
             // Item D: user icon replaces old smiley — no longer has yellow.
-            int opaque = 0, dark = 0, light = 0;
+            int opaque = 0, dark = 0;
             int w = img.width(), h = img.height();
             for (int y = 0; y < h; ++y) {
                 for (int x = 0; x < w; ++x) {
                     QRgb px = img.pixel(x, y);
                     if (qAlpha(px) > 0) ++opaque;
                     if (qRed(px) + qGreen(px) + qBlue(px) < 100) ++dark;
-                    if (qRed(px) + qGreen(px) + qBlue(px) > 500) ++light;
                 }
             }
             QVERIFY2(opaque > 10,

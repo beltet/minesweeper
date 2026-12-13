@@ -145,17 +145,13 @@ void renderGame(QPainter& p, const GameEngine& engine, QSize size,
                 }
             }
 
-            // --- LOST: felplacerad flagga → stängd ruta + flagga + rött kryss ---
+            // --- LOST: flaggad cell → stängd ruta + flagga; rött kryss endast vid felplacering ---
             if (status == GameStatus::Lost && cell.state == CellState::Flagged) {
-                if (cell.mine && !cell.exploded) {
-                    // Korrekt flaggad mina — stängd ruta + flagga + rött kryss
-                    TilePainter::drawClosedTile(p, tx, ty);
-                    TilePainter::drawFlag(p, tx, ty);
-                    TilePainter::drawWrongFlag(p, tx, ty);
-                } else {
-                    // Felplacerad flagga (ingen mina) — stängd ruta + flagga + rött kryss
-                    TilePainter::drawClosedTile(p, tx, ty);
-                    TilePainter::drawFlag(p, tx, ty);
+                TilePainter::drawClosedTile(p, tx, ty);
+                TilePainter::drawFlag(p, tx, ty);
+                // UI_SPEC: kryss markeras endast flaggad cell utan mina (!mine),
+                // aldrig en korrekt flaggad mina.
+                if (!cell.mine) {
                     TilePainter::drawWrongFlag(p, tx, ty);
                 }
                 continue;

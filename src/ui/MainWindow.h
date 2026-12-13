@@ -149,8 +149,6 @@ private:
         int previewCol = -1;
         int previewRow = -1;
         bool chordActive = false;
-        bool chordConsumed = false;
-        QPoint globalStart;
         bool smileyDown = false;
         QPoint smileyPressPos;
         bool midButtonDown = false;
@@ -175,17 +173,18 @@ private:
     bool _reconcileQueued = false;
 
     // === DPR-aware input LUT cache (keyed by source/physical/DPR sizes) ===
-    QSize _lutKey;              // {logicalW, physW} where physW = qRound(logW*scale*dpr)
-    QSize _lutKeyH;             // {logicalH, physH} — height dimension key
-    qreal _lutDpr = 0;          // DPR used to build current LUT
-    std::vector<int> _xMap;     // physW -> source
-    std::vector<int> _yMap;     // physH -> source
+    // mutable: byggda om av const logicalPos() (cache, inte tillstånd).
+    mutable QSize _lutKey;              // {logicalW, physW} where physW = qRound(logW*scale*dpr)
+    mutable QSize _lutKeyH;             // {logicalH, physH} — height dimension key
+    mutable qreal _lutDpr = 0;          // DPR used to build current LUT
+    mutable std::vector<int> _xMap;     // physW -> source
+    mutable std::vector<int> _yMap;     // physH -> source
 
     // === DPR tracking for move event ===
     qreal _lastDpr = 0;
 
     // === LUT cache rebuild helper (member for access) ===
-    bool rebuildLutCache(qreal explicitDpr = 0);
+    bool rebuildLutCache(qreal explicitDpr = 0) const;
 
     // === Presentation buffer (scaled to physical DPR) ===
     QImage _presentationBuffer;

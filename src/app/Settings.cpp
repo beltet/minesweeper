@@ -69,12 +69,10 @@ bool Settings::clearBestTimes() const {
         "best/16x16x40",  // Intermediate
         "best/30x16x99",  // Expert
     };
-    bool hadAny = false;
     qs_.sync();
     for (const auto& k : presetKeys) {
         if (qs_.contains(k)) {
             qs_.remove(k);
-            hadAny = true;
         }
     }
     qs_.sync();
@@ -96,11 +94,8 @@ bool Settings::hasBestTimePresets() const {
     return false;
 }
 
-// Valid scale values
-static constexpr double VALID_SCALES[] = {1.0, 1.5, 2.0, 2.5, 3.0};
-
 static double clampScale(double s) {
-    for (double v : VALID_SCALES) {
+    for (double v : Settings::kScales) {
         if (s == v) return v;
     }
     return 1.0; // invalid → 1x

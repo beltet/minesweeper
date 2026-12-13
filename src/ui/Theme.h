@@ -128,7 +128,7 @@ inline TopPanelLayout calcTopPanelLayout(int clientWidth) {
     l.minesDisplayX = DISPLAY_X_MINES;
     l.smileyX = (clientWidth - SMILEY_SIZE) / 2;  // golv, exakt (W-26)/2
     // Linjär skalning: 112 (W=164) → 448 (W=500), slope = 1
-    l.timerDisplayX = 112 + (clientWidth - 164);
+    l.timerDisplayX = qMax(0, 112 + (clientWidth - 164));
     return l;
 }
 

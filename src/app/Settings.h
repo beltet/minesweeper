@@ -2,10 +2,14 @@
 
 #include <QString>
 #include <QSettings>
+#include <array>
 #include "Difficulty.h"
 
 class Settings {
 public:
+    // Giltiga appskalor — enda källan (meny + inställningar).
+    static constexpr std::array<double, 5> kScales{1.0, 1.5, 2.0, 2.5, 3.0};
+
     static Settings& instance();
 
     // Spara / las
