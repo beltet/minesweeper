@@ -1,5 +1,6 @@
 #include <QtTest/QtTest>
 #include "Difficulty.h"
+#include "../Tests/TestEnvironment.h"
 
 class TestDifficulty : public QObject {
     Q_OBJECT
@@ -57,7 +58,7 @@ private slots:
     }
 
     void isValid_rejectsTooLargeCols() {
-        Difficulty d{31, 9, 10};
+        Difficulty d{65, 9, 10};
         QVERIFY(!d.isValid());
     }
 
@@ -69,7 +70,32 @@ private slots:
     }
 
     void isValid_rejectsTooLargeRows() {
-        Difficulty d{9, 25, 10};
+        Difficulty d{9, 65, 10};
+        QVERIFY(!d.isValid());
+    }
+
+    void isValid_accepts64x64() {
+        // 64×64/500 — giltig
+        Difficulty d1{64, 64, 500};
+        QVERIFY(d1.isValid());
+        // 64×64/4087 (max mines = 64*64-9) — giltig
+        Difficulty d2{64, 64, 4087};
+        QVERIFY(d2.isValid());
+    }
+
+    void isValid_rejects65Cols() {
+        Difficulty d{65, 9, 10};
+        QVERIFY(!d.isValid());
+    }
+
+    void isValid_rejects8Rows() {
+        Difficulty d{9, 8, 10};
+        QVERIFY(!d.isValid());
+    }
+
+    void isValid_rejectsTooManyMines64x64() {
+        // 64×64/4088 > 64*64-9 = 4087 — ogiltig
+        Difficulty d{64, 64, 4088};
         QVERIFY(!d.isValid());
     }
 
@@ -82,5 +108,12 @@ private slots:
     }
 };
 
-QTEST_MAIN(TestDifficulty)
+// Custom main: TestEnvironment setup before any Qt singleton.
+// Core tests don't need QApplication — just QCoreApplication for QSettings isolation.
+static int tests_main(int argc, char** argv) {
+    TestEnvironment::setup();
+    QCoreApplication app(argc, argv);
+    return QTest::qExec(new TestDifficulty, argc, argv);
+}
+int main(int argc, char** argv) { return tests_main(argc, argv); }
 #include "test_difficulty.moc"

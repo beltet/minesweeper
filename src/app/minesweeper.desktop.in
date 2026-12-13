@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Minesweeper
+Comment=Classic Minesweeper — Windows 95 style clone
+Exec=minesweeper
+Icon=minesweeper
+Type=Application
+Categories=Game;Arcade;BoardGame;LogicGame;
+Terminal=false
+X-Wayland-DesktopFileName=minesweeper.desktop
+# Icon source: docs/minesweeper.png (user-provided, 1254×1254 RGBA)
+# Installed size variants generated from source via ImageMagick.

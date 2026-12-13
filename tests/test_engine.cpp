@@ -2,6 +2,7 @@
 #include <vector>
 #include "GameEngine.h"
 #include "Rng.h"
+#include "../Tests/TestEnvironment.h"
 
 class TestEngine : public QObject {
     Q_OBJECT
@@ -575,6 +576,33 @@ private slots:
         QVERIFY(engine.allowQuestionMarks());
     }
 
+    // ---- large board 64×64 ----
+
+    void large_board_64x64() {
+        // 64×64/500 — giltig preset-ekvivalent
+        Difficulty d{64, 64, 500};
+        QVERIFY(d.isValid());
+        SeqRng rng({1, 2, 3, 4, 5, 6, 7, 8, 9, 10});
+        GameEngine engine(rng);
+        QVERIFY(engine.newGame(d));
+        QCOMPARE(engine.board().cols(), 64);
+        QCOMPARE(engine.board().rows(), 64);
+        QCOMPARE(engine.status(), GameStatus::Ready);
+
+        // Första klick säkert
+        engine.reveal(0, 0);
+        QCOMPARE(engine.status(), GameStatus::Playing);
+        QVERIFY(!engine.board().at(0, 0).mine);
+
+        // Minst 1 cell ska vara avslöjad
+        int revealed = 0;
+        for (int r = 0; r < engine.board().rows(); ++r)
+            for (int c = 0; c < engine.board().cols(); ++c)
+                if (engine.board().at(c, r).state == CellState::Revealed) ++revealed;
+        QVERIFY2(revealed >= 1,
+                 qPrintable(QString("Expected >=1 revealed cell after first click, got %1").arg(revealed)));
+    }
+
     // ---- A1 regression: flag/question does NOT consume first-click protection ----
 
     void a1_flag_does_not_start_game() {
@@ -732,5 +760,11 @@ private slots:
     }
 };
 
-QTEST_MAIN(TestEngine)
+// Custom main: TestEnvironment setup before any Qt singleton.
+static int tests_main(int argc, char** argv) {
+    TestEnvironment::setup();
+    QCoreApplication app(argc, argv);
+    return QTest::qExec(new TestEngine, argc, argv);
+}
+int main(int argc, char** argv) { return tests_main(argc, argv); }
 #include "test_engine.moc"

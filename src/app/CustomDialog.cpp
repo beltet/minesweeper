@@ -1,53 +1,60 @@
 #include "CustomDialog.h"
+#include "LanguageManager.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QGroupBox>
 #include <QDialogButtonBox>
+#include <QAbstractButton>
 
 CustomDialog::CustomDialog(QWidget* parent)
     : QDialog(parent)
 {
-    setWindowTitle("Custom Game");
+    auto& lang = LanguageManager::instance();
+    auto l = lang.labels();
+    setWindowTitle(l.customTitle);
     setModal(true);
-    setFixedSize(280, 200);
+    setFixedSize(300, 200);
 
     auto* layout = new QVBoxLayout(this);
 
-    auto* gb = new QGroupBox("Board Size", this);
-    auto* gbLayout = new QVBoxLayout(gb);
+    gb_ = new QGroupBox(l.boardSize, this);
+    auto* gbLayout = new QVBoxLayout(gb_);
 
     auto* row1 = new QHBoxLayout();
-    row1->addWidget(new QLabel("Columns:", gb));
-    colsSpin_ = new QSpinBox(gb);
-    colsSpin_->setRange(9, 30);
+    labelCols_ = new QLabel(l.columns, gb_);
+    row1->addWidget(labelCols_);
+    colsSpin_ = new QSpinBox(gb_);
+    colsSpin_->setRange(9, 64);
     colsSpin_->setValue(9);
     row1->addWidget(colsSpin_);
     gbLayout->addLayout(row1);
 
     auto* row2 = new QHBoxLayout();
-    row2->addWidget(new QLabel("Rows:", gb));
-    rowsSpin_ = new QSpinBox(gb);
-    rowsSpin_->setRange(9, 24);
+    labelRows_ = new QLabel(l.rows, gb_);
+    row2->addWidget(labelRows_);
+    rowsSpin_ = new QSpinBox(gb_);
+    rowsSpin_->setRange(9, 64);
     rowsSpin_->setValue(9);
     row2->addWidget(rowsSpin_);
     gbLayout->addLayout(row2);
 
     auto* row3 = new QHBoxLayout();
-    row3->addWidget(new QLabel("Mines:", gb));
-    minesSpin_ = new QSpinBox(gb);
+    labelMines_ = new QLabel(l.mines, gb_);
+    row3->addWidget(labelMines_);
+    minesSpin_ = new QSpinBox(gb_);
     minesSpin_->setRange(1, 10);
     minesSpin_->setValue(10);
     row3->addWidget(minesSpin_);
     gbLayout->addLayout(row3);
 
-    layout->addWidget(gb);
+    layout->addWidget(gb_);
 
-    auto* btns = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
-    layout->addWidget(btns);
+    btnBox_ = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+    layout->addWidget(btnBox_);
 
-    connect(btns, &QDialogButtonBox::accepted, this, &CustomDialog::onAccept);
-    connect(btns, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    connect(btnBox_, &QDialogButtonBox::accepted, this, &CustomDialog::onAccept);
+    connect(btnBox_, &QDialogButtonBox::rejected, this, &QDialog::reject);
 
     // Koppla changes på cols/rows till mines max-värde
     connect(colsSpin_, qOverload<int>(&QSpinBox::valueChanged),
@@ -57,6 +64,10 @@ CustomDialog::CustomDialog(QWidget* parent)
 
     // Initialisering
     updateMinesRange();
+
+    // Localize standard buttons on first construction (QDialogButtonBox
+    // creates English Ok/Cancel by default; updateLanguage sets correct text)
+    updateLanguage();
 }
 
 void CustomDialog::updateMinesRange() {
@@ -94,4 +105,21 @@ Difficulty CustomDialog::difficulty() const {
     d.rows = rowsSpin_->value();
     d.mines = minesSpin_->value();
     return d;
+}
+
+void CustomDialog::updateLanguage() {
+    auto& lang = LanguageManager::instance();
+    auto l = lang.labels();
+    setWindowTitle(l.customTitle);
+    gb_->setTitle(l.boardSize);
+    if (labelCols_) labelCols_->setText(l.columns);
+    if (labelRows_) labelRows_->setText(l.rows);
+    if (labelMines_) labelMines_->setText(l.mines);
+    // DialogButtonBox standard buttons localize automatically via
+    // QTranslator if installed, but we set explicit text here for consistency.
+    for (QAbstractButton* btn : btnBox_->buttons()) {
+        QDialogButtonBox::ButtonRole role = btnBox_->buttonRole(btn);
+        if (role == QDialogButtonBox::AcceptRole) btn->setText(l.ok);
+        else if (role == QDialogButtonBox::RejectRole) btn->setText(l.cancel);
+    }
 }

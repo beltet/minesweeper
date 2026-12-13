@@ -58,6 +58,64 @@ QString Settings::bestTimeForDifficulty(const Difficulty& d) const {
     return bestTime(d.cols, d.rows, d.mines);
 }
 
+// ---------------------------------------------------------------------------
+// clearBestTimes — remove ONLY the three preset best-* keys.
+// Preset keys: best/9x9x10, best/16x16x40, best/30x16x99
+// All other keys (custom boards, ui/*, difficulty/*, marks/*) are untouched.
+// ---------------------------------------------------------------------------
+bool Settings::clearBestTimes() const {
+    static const QStringList presetKeys = {
+        "best/9x9x10",    // Beginner
+        "best/16x16x40",  // Intermediate
+        "best/30x16x99",  // Expert
+    };
+    bool hadAny = false;
+    qs_.sync();
+    for (const auto& k : presetKeys) {
+        if (qs_.contains(k)) {
+            qs_.remove(k);
+            hadAny = true;
+        }
+    }
+    qs_.sync();
+    // Return true on success (even if nothing was present — idempotent).
+    return qs_.status() == QSettings::NoError;
+}
+
+// ---------------------------------------------------------------------------
+// hasBestTimePresets — true if any of the three preset best-time keys exist.
+// ---------------------------------------------------------------------------
+bool Settings::hasBestTimePresets() const {
+    qs_.sync();
+    static const QStringList presetKeys = {
+        "best/9x9x10", "best/16x16x40", "best/30x16x99",
+    };
+    for (const auto& k : presetKeys) {
+        if (qs_.contains(k)) return true;
+    }
+    return false;
+}
+
+// Valid scale values
+static constexpr double VALID_SCALES[] = {1.0, 1.5, 2.0, 2.5, 3.0};
+
+static double clampScale(double s) {
+    for (double v : VALID_SCALES) {
+        if (s == v) return v;
+    }
+    return 1.0; // invalid → 1x
+}
+
+double Settings::scale() const {
+    qs_.sync();
+    double s = qs_.value("ui/scale", 1.0).toDouble();
+    return clampScale(s);
+}
+
+void Settings::setScale(double s) const {
+    qs_.setValue("ui/scale", clampScale(s));
+}
+
 QString Settings::org() {
     return "AgentTeam";
 }

@@ -3,7 +3,6 @@
 #include <QColor>
 #include <QFont>
 #include <QFontMetrics>
-#include <QFontMetrics>
 #include <QRect>
 
 // Theme — enda källan till alla mått och färger.
@@ -133,22 +132,31 @@ inline TopPanelLayout calcTopPanelLayout(int clientWidth) {
     return l;
 }
 
-inline QFont menuFont() {
+inline QFont menuFont(double appScale = 1.0) {
     QFont f("Sans");
-    f.setPixelSize(11);
+    f.setPixelSize(qRound(11 * appScale));
     f.setBold(false);
-    f.setStyleStrategy(QFont::NoAntialias);
+    // Pixelart tile glyphs remain non-antialiased (drawn via DigitDisplay /
+    // drawDigitMatrix using pixel-precise bitmaps).  Menu bar text and popup
+    // menus now use antialiasing for readability at all DPRs — a deliberate
+    // usability exception per user request; UI_SPEC updated accordingly.
     return f;
 }
 
 struct MenuRects { QRect game; QRect help; };
 
-inline MenuRects calcMenuRects(const QFontMetrics& fm) {
-    int gameX = 4;
-    int gameW = fm.horizontalAdvance("Game");
-    int helpX = gameX + gameW + 16;
-    return { QRect(gameX, 0, gameW, 19),
-             QRect(helpX, 0, fm.horizontalAdvance("Help"), 19) };
+inline MenuRects calcMenuRects(const QFontMetrics& fm,
+                               const QString& gameLabel = "Game",
+                               const QString& helpLabel = "Help",
+                               double scale = 1.0) {
+    int pad = qRound(4.0 * scale);
+    int gameX = qRound(4.0 * scale);
+    int gap = qRound(8.0 * scale);
+    int h = qRound(19.0 * scale);
+    int gameW = fm.horizontalAdvance(gameLabel) + 2 * pad;
+    int helpX = gameX + gameW + gap;
+    return { QRect(gameX, 0, gameW, h),
+             QRect(helpX, 0, fm.horizontalAdvance(helpLabel) + 2 * pad, h) };
 }
 
 }  // namespace Theme

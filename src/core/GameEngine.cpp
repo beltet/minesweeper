@@ -14,6 +14,7 @@ bool GameEngine::newGame(const Difficulty& d) {
     status_ = GameStatus::Ready;
     elapsed_ = 0;
     facePressed_ = false;
+    finalizationDone_ = false;  // reset one-shot guard
     return true;
 }
 
@@ -129,6 +130,14 @@ void GameEngine::setElapsedSeconds(int seconds) {
         return;
     }
     elapsed_ = std::clamp(seconds, 0, 999);
+}
+
+void GameEngine::finalizeElapsed(int seconds) {
+    // Only allow finalization in terminal states (Won/Lost), one-shot per game.
+    if (status_ != GameStatus::Won && status_ != GameStatus::Lost) return;
+    if (finalizationDone_) return;  // second finalization is ignored
+    elapsed_ = std::clamp(seconds, 0, 999);
+    finalizationDone_ = true;
 }
 
 int GameEngine::minesRemaining() const {

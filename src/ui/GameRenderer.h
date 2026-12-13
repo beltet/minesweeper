@@ -22,6 +22,9 @@ struct OverlayState {
     std::vector<Pos> chordPreview;         // rutor som förhandsvisas vid chord
     int focusCol = -1, focusRow = -1;      // tangentbordsfokus (-1 = ingen)
     int openMenu = -1;                     // -1=ingen, 0=Game, 1=Help
+    QString menuGameLabel;                 // localized "Game" label for painted text
+    QString menuHelpLabel;                 // localized "Help" label for painted text
+    bool paintMenuText = true;             // whether to draw menu bar text (false for live UI where QMainWindow paints its own)
 };
 
 /**

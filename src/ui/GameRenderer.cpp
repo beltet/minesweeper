@@ -25,23 +25,36 @@ void renderGame(QPainter& p, const GameEngine& engine, QSize size,
     p.fillRect(0, 0, cw, ch, Theme::COLOR_BACKGROUND);
 
     // === Menyrad (19 px, klassisk Win95-stil) ===
+    // Ritad bakgrund + bevel alltid med i canonical — de behålls vid
+    // nearest-neighbor-skaling.  MenyTEXT ritas INTE här; den målas
+    // separat efter presentation-buffern med Qt:s normala textritning
+    // (antialias, DPR-aware).  Se MainWindow::paintEvent.
     p.fillRect(0, 0, cw, 19, Theme::COLOR_BACKGROUND);
 
-    // Menytext: pixelSize 11, ej fet, svart penna.
-    // QFont::NoAntialias krävs — TextAntialiasing=false räcker inte;
-    // Qt blandar fortfarande underpixlar utan style-strategin.
-    p.setFont(Theme::menuFont());
-    Theme::MenuRects menuRects = Theme::calcMenuRects(p.fontMetrics());
-    p.setPen(Qt::black);
-
-    // "Game" — vänstermarginal 4 px, centrerat vertikalt
+    // Öppnad-meny-upphöjd-kant ritas alltid i canonical så att den
+    // scaleras korrekt med resten av gränssnittet.
     {
-        QString text = "Game";
-        QRect mr = menuRects.game;
-        p.drawText(mr, Qt::AlignLeft | Qt::AlignVCenter, text);
+        p.setPen(Theme::COLOR_LIGHT);
+        p.drawLine(0, 18, cw, 18);   // underkant menyraden (gräns mot yta)
 
         // Upphöjd kant om menyn är öppen
         if (ov.openMenu == 0) {
+            Theme::MenuRects menuRects = Theme::calcMenuRects(p.fontMetrics(),
+                ov.menuGameLabel.isEmpty() ? "Game" : ov.menuGameLabel,
+                ov.menuHelpLabel.isEmpty() ? "Help" : ov.menuHelpLabel);
+            QRect mr = menuRects.game;
+            p.setPen(Theme::COLOR_LIGHT);
+            p.drawLine(mr.left(), mr.top(), mr.right(), mr.top());
+            p.drawLine(mr.left(), mr.top(), mr.left(), mr.bottom());
+            p.setPen(Theme::COLOR_DARK);
+            p.drawLine(mr.left(), mr.bottom(), mr.right(), mr.bottom());
+            p.drawLine(mr.right(), mr.top(), mr.right(), mr.bottom());
+        }
+        if (ov.openMenu == 1) {
+            Theme::MenuRects menuRects = Theme::calcMenuRects(p.fontMetrics(),
+                ov.menuGameLabel.isEmpty() ? "Game" : ov.menuGameLabel,
+                ov.menuHelpLabel.isEmpty() ? "Help" : ov.menuHelpLabel);
+            QRect mr = menuRects.help;
             p.setPen(Theme::COLOR_LIGHT);
             p.drawLine(mr.left(), mr.top(), mr.right(), mr.top());
             p.drawLine(mr.left(), mr.top(), mr.left(), mr.bottom());
@@ -52,22 +65,23 @@ void renderGame(QPainter& p, const GameEngine& engine, QSize size,
         p.setPen(Qt::black);
     }
 
-    // "Help" — 16 px mellanrum efter "Game"
-    {
-        QString text = "Help";
-        QRect mr = menuRects.help;
-        p.drawText(mr, Qt::AlignLeft | Qt::AlignVCenter, text);
-
-        // Upphöjd kant om menyn är öppen
-        if (ov.openMenu == 1) {
-            p.setPen(Theme::COLOR_LIGHT);
-            p.drawLine(mr.left(), mr.top(), mr.right(), mr.top());
-            p.drawLine(mr.left(), mr.top(), mr.left(), mr.bottom());
-            p.setPen(Theme::COLOR_DARK);
-            p.drawLine(mr.left(), mr.bottom(), mr.right(), mr.bottom());
-            p.drawLine(mr.right(), mr.top(), mr.right(), mr.bottom());
-        }
+    // === Menytextritar (endast vid paintMenuText=true) ===
+    // Använder default-basfont för CLI-canonical render — inte skalad.
+    // Live-UI målar sin egen menyrad med MainWindow::paintEvent.
+    if (ov.paintMenuText) {
+        QFont textFont("Sans");
+        textFont.setPixelSize(11);
+        QFontMetrics tm(textFont);
+        QString gLabel = ov.menuGameLabel.isEmpty() ? "Game" : ov.menuGameLabel;
+        QString hLabel = ov.menuHelpLabel.isEmpty() ? "Help" : ov.menuHelpLabel;
+        int pad = qRound(4.0);
+        int gameX = 4;
+        int gameW = tm.horizontalAdvance(gLabel) + 2 * pad;
+        int helpX = gameX + gameW + qRound(8.0);
+        p.setFont(textFont);
         p.setPen(Qt::black);
+        p.drawText(gameX, 13, gLabel);
+        p.drawText(helpX, 13, hLabel);
     }
 
     // === Toppanel — dynamisk layout ===

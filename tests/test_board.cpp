@@ -3,6 +3,7 @@
 #include <set>
 #include "Board.h"
 #include "Rng.h"
+#include "../Tests/TestEnvironment.h"
 
 // Naive miner counter for verification
 static int naiveAdjacentCount(const std::vector<Cell>& cells, int cols, int rows, int col, int row) {
@@ -350,5 +351,11 @@ private slots:
     }
 };
 
-QTEST_MAIN(TestBoard)
+// Custom main: TestEnvironment setup before any Qt singleton.
+static int tests_main(int argc, char** argv) {
+    TestEnvironment::setup();
+    QCoreApplication app(argc, argv);
+    return QTest::qExec(new TestBoard, argc, argv);
+}
+int main(int argc, char** argv) { return tests_main(argc, argv); }
 #include "test_board.moc"

@@ -2,3 +2,14 @@ build/
 *.pro.user
 *.pyc
 __pycache__/
+# Build artefacts (anchored to repo root)
+/build*/
+/Testing/
+/Makefile
+/.qmake.stash
+# Docs — screenshot variants (anchored)
+/docs/Screenshot_*.png
+# User-facing icons (anchored)
+/src/app/minesweeper_user.png
+# NOTE: Tests/TestEnvironment.h and docs/minesweeper.png intentionally NOT ignored
+#       pending metadata approval.

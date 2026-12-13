@@ -2,6 +2,7 @@
 #include <QCommandLineParser>
 #include <QCommandLineOption>
 #include <QGuiApplication>
+#include <QIcon>
 #include <QPainter>
 #include <QScreen>
 #include <limits>
@@ -18,6 +19,7 @@
 #include "ui/TilePainter.h"
 #include "ui/MainWindow.h"
 #include "app/Settings.h"
+#include "app/LanguageManager.h"
 
 static bool parseDifficulty(const QString &s, Difficulty &out) {
     if (s == "beginner")      { out = Difficulty::beginner();      return true; }
@@ -75,6 +77,7 @@ static void setScreenshotState(GameEngine& engine, const Difficulty& d,
 int main(int argc, char* argv[]) {
     QGuiApplication::setHighDpiScaleFactorRoundingPolicy(
         Qt::HighDpiScaleFactorRoundingPolicy::Round);
+    QGuiApplication::setDesktopFileName("minesweeper");
     QApplication app(argc, argv);
 
     QCommandLineParser parser;
@@ -176,13 +179,29 @@ int main(int argc, char* argv[]) {
     // Normal GUI-läge
     Settings& settings = Settings::instance();
 
-    // Stack-allocated RNG — ingen heap-pekare.
+    // Load saved language (persists ui/language in QSettings)
+    LanguageManager::instance().load();
+
+    // Stack-allocated RNG — ingen heap, ingen ägarlek.
     StdRng rng(seed);
     GameEngine engine(rng);
 
     MainWindow mainWin(engine, settings);
 
-    mainWin.setWindowTitle("Minesweeper");
+    // Item D: Use user-provided minesweeper.png (generated size variants in QRC).
+    // Each size variant is embedded as user_N alias.
+    QIcon appIcon;
+    for (int sz : {16, 32, 48, 64, 128, 256}) {
+        QString alias = QString(":/user_%1").arg(sz);
+        appIcon.addFile(alias);
+    }
+    if (appIcon.availableSizes().isEmpty()) {
+        // Fallback: use old generated icon if user icon not embedded.
+        appIcon = QIcon(":/icon_64");
+    }
+    // Use localized app title from LanguageManager
+    mainWin.setWindowTitle(LanguageManager::instance().labels().appTitle);
+    mainWin.setWindowIcon(appIcon);
 
     mainWin.show();
 

@@ -19,8 +19,8 @@ Difficulty Difficulty::expert() {
 }
 
 bool Difficulty::isValid() const {
-    if (cols < 9 || cols > 30) return false;
-    if (rows < 9 || rows > 24) return false;
+    if (cols < 9 || cols > 64) return false;
+    if (rows < 9 || rows > 64) return false;
     if (mines < 1) return false;
     if (mines > cols * rows - 9) return false;
     return true;

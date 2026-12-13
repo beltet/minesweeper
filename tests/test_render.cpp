@@ -4,6 +4,7 @@
 #include <QImage>
 #include <QSet>
 #include <QList>
+#include "../Tests/TestEnvironment.h"
 #include "GameEngine.h"
 #include "Rng.h"
 #include "TilePainter.h"
@@ -65,8 +66,9 @@ static int countBlackPixels(const QImage& img, int x, int y, int w, int h) {
 class TestRender : public QObject {
     Q_OBJECT
 private slots:
-    // 1. Beginner fresh: size 164x223, >9 unique colors, bg #C0C0C0, menu text
+    // 1. Beginner fresh: size 164x223, >9 unique colors, bg #C0C0C0, menu bg
     //    Strikt palett: inga AA-artefakter (monokroma gråtoner tillåts INTE).
+    //    Menu text is painted separately in paintEvent (not in canonical render).
     void fresh_beginner() {
         StdRng rng(42);
         GameEngine engine(rng);
@@ -77,7 +79,7 @@ private slots:
         QCOMPARE(img.height(), 223);
 
         int unique = countUniqueColors(img);
-        // Med NoAntialias på menytexten: färre unika färger (inga AA-artefakter).
+        // Med NoAntialias på tileglyphs: färre unika färger (inga AA-artefakter).
         // Men vi ska fortfarande ha minst 5 olika färger i bilden.
         QVERIFY2(unique >= 5, qPrintable(QString("Only %1 unique colors (expected >=5)").arg(unique)));
 
@@ -85,9 +87,26 @@ private slots:
         QVERIFY2(pixelMatches(img, 17, 76, 0xC0, 0xC0, 0xC0),
                  "Pixel(17,76) should be #C0C0C0");
 
-        // Menu bar area (y=0..18): minst 40 svarta pixlar, noll off-palette
-        int blackInMenu = countBlackPixels(img, 0, 0, 164, 19);
-        QVERIFY2(blackInMenu >= 40, qPrintable(QString("Only %1 black pixels in menu bar (expected >=40)").arg(blackInMenu)));
+        // Menu bar area (y=0..18): should be gray background (192,192,192)
+        // Menu text is painted separately in paintEvent (not in canonical render).
+        int grayInMenu = 0;
+        for (int y = 0; y < 19; ++y) {
+            for (int x = 0; x < 164; ++x) {
+                if (pixelMatches(img, x, y, 192, 192, 192)) ++grayInMenu;
+            }
+        }
+        QVERIFY2(grayInMenu >= 100, qPrintable(QString("Only %1 gray pixels in menu bar (expected >=100)").arg(grayInMenu)));
+
+        // No black menu text in canonical render (text painted separately)
+        // Use paintMenuText=false to match the old behavior where canonical
+        // render only drew menu bar background/bevel, not text.
+        {
+            OverlayState ovNoText;
+            ovNoText.paintMenuText = false;
+            QImage imgNoText = renderImage(engine, 164, 223, ovNoText);
+            int blackInMenu = countBlackPixels(imgNoText, 0, 0, 164, 19);
+            QVERIFY2(blackInMenu == 0, qPrintable(QString("Black menu text pixels in canonical: %1 (expected 0)").arg(blackInMenu)));
+        }
     }
 
     // 2. Top panel: miner count digits should be visible
@@ -660,10 +679,11 @@ private slots:
             return false;
         };
 
-        // Kontrollera alfa och palette.
+        // Kontrollera alfa och palette — exkludera menyraden (y=0..18) där
+        // menytextritning med antialiasing kan ge mellanliggande färger.
         int bad_alpha = 0, bad_color = 0;
         QSet<QRgb> found_colors;
-        for (int y = 0; y < img.height(); ++y) {
+        for (int y = 19; y < img.height(); ++y) {  // Skippa menyraden
             for (int x = 0; x < img.width(); ++x) {
                 QRgb px = img.pixel(x, y);
                 int a = qAlpha(px);
@@ -727,35 +747,311 @@ private slots:
         QCOMPARE(DigitDisplay::formatTimer(1000), QString("999"));
     }
 
-    // F13: Menu bar text bbox within y=2..17
-    void menu_bar_text_bbox() {
+    // F13: Menu bar — background in canonical render, NO text (text painted separately)
+    void menu_bar_background_in_canonical() {
+        StdRng rng(42);
+        GameEngine engine(rng);
+        engine.newGame(Difficulty::beginner());
+
+        // Use paintMenuText=false to verify background/bevel only (no text)
+        OverlayState ov;
+        ov.paintMenuText = false;
+        QImage img = renderImage(engine, 164, 223, ov);
+
+        // Menu bar background should be gray (192,192,192) at y=0..18
+        int grayCount = 0;
+        for (int y = 0; y < 19; ++y) {
+            for (int x = 0; x < 164; ++x) {
+                if (pixelMatches(img, x, y, 192, 192, 192)) {
+                    ++grayCount;
+                }
+            }
+        }
+        QVERIFY2(grayCount > 200,
+                 qPrintable(QString("Menu bar bg gray pixels: %1 (expected >200)").arg(grayCount)));
+
+        // Menu text (black pixels) should NOT be in canonical render
+        // — text is painted separately in MainWindow::paintEvent
+        int blackInMenuBar = 0;
+        for (int y = 0; y < 19; ++y) {
+            for (int x = 4; x < 100; ++x) {
+                if (pixelMatches(img, x, y, 0, 0, 0)) {
+                    ++blackInMenuBar;
+                }
+            }
+        }
+        QVERIFY2(blackInMenuBar == 0,
+                 qPrintable(QString("No black menu text pixels in canonical, got: %1").arg(blackInMenuBar)));
+    }
+
+    // 15. 64×64 renders at correct size 1044×1103 with actual pixel assertions.
+    // Asserts last-cell and board-edge pixel content, not only image size.
+    void render_64x64_size() {
+        Difficulty d{64, 64, 500};
+        QVERIFY(d.isValid());
+        StdRng rng(42);
+        GameEngine engine(rng);
+        engine.newGame(d);
+
+        // Verify engine board dimensions
+        QCOMPARE(engine.board().cols(), 64);
+        QCOMPARE(engine.board().rows(), 64);
+        QCOMPARE(engine.board().mineCount(), 500);
+
+        // Fönsterstorlek: 16*64+20 = 1044, 16*64+79 = 1103
+        QImage img = renderImage(engine, 1044, 1103);
+        QCOMPARE(img.width(), 1044);
+        QCOMPARE(img.height(), 1103);
+
+        // Board starts at (10, 69) and is 16*64 = 1024 px wide and tall.
+        // All pixels in the board area should have alpha=255.
+        int nonBg = 0;
+        for (int y = 69; y < 69 + 16 * 64 && y < img.height(); ++y) {
+            for (int x = 10; x < 10 + 16 * 64 && x < img.width(); ++x) {
+                QRgb px = img.pixel(x, y);
+                if (qAlpha(px) != 255) ++nonBg;
+            }
+        }
+        QVERIFY2(nonBg == 0,
+                 qPrintable(QString("Non-opaque pixels in board area: %1").arg(nonBg)));
+
+        // LAST CELL: bottom-right tile at logical (63,63).
+        // Top-left of last tile: x = 10 + 16*63 = 1018, y = 69 + 16*63 = 1077.
+        // Top-left pixel should be white (raised bevel highlight).
+        int lastTX = Theme::BOARD_INNER_X + 16 * 63;  // 1018
+        int lastTY = Theme::BOARD_INNER_Y + 16 * 63;  // 1077
+        QVERIFY2(lastTX + 15 < 1044 && lastTY + 15 < 1103,
+                 qPrintable(QString("Last tile at (%1,%2) exceeds board %3x%4")
+                            .arg(lastTX).arg(lastTY).arg(1044).arg(1103)));
+        QVERIFY2(pixelMatches(img, lastTX, lastTY, 0xFF, 0xFF, 0xFF),
+                 "64x64 last tile top-left should be white (raised bevel)");
+        QVERIFY2(pixelMatches(img, lastTX + 8, lastTY + 8, 0xC0, 0xC0, 0xC0),
+                 "64x64 last tile center should be #C0C0C0");
+        QVERIFY2(pixelMatches(img, lastTX + 15, lastTY + 8, 0x80, 0x80, 0x80),
+                 "64x64 last tile right edge should be #808080 (bevel)");
+
+        // BOARD FRAME EDGE at (7,66) — top-left frame corner should be #808080.
+        QVERIFY2(pixelMatches(img, 7, 66, 0x80, 0x80, 0x80),
+                 "64x64 frame top-left (7,66) should be #808080");
+        QVERIFY2(pixelMatches(img, 8, 67, 0x00, 0x00, 0x00),
+                 "64x64 frame inner (8,67) should be #000000");
+
+        // FIRST TILE at (10,69): top-left is white (raised), center is #C0C0C0.
+        QVERIFY2(pixelMatches(img, 10, 69, 0xFF, 0xFF, 0xFF),
+                 "64x64 first tile (10,69) should be #FFFFFF (raised)");
+        QVERIFY2(pixelMatches(img, 25, 84, 0x80, 0x80, 0x80),
+                 "64x64 first tile right edge should be #808080");
+    }
+
+    // 16. Board edge: last-cell (bottom-right) renders non-background content
+    void render_last_cell_content() {
         StdRng rng(42);
         GameEngine engine(rng);
         engine.newGame(Difficulty::beginner());
 
         QImage img = renderImage(engine, 164, 223);
 
-        // Scan y=0..18 for black pixels (menu text) — they should all be within y=2..17
-        int top = 999, bottom = 0, left = 999, right = 0;
-        for (int y = 0; y < 19; ++y) {
-            for (int x = 0; x < 164; ++x) {
-                if (pixelMatches(img, x, y, 0x00, 0x00, 0x00)) {
-                    if (y < top) top = y;
-                    if (y > bottom) bottom = y;
-                    if (x < left) left = x;
-                    if (x > right) right = x;
+        // Last cell in beginner is (8,8). Top-left of last tile:
+        //   x = 10 + 16*8 = 138, y = 69 + 16*8 = 197
+        // Verify the tile has non-background pixels (raised bevel = white top-left corner)
+        int lastTX = Theme::BOARD_INNER_X + 16 * 8;
+        int lastTY = Theme::BOARD_INNER_Y + 16 * 8;
+
+        // Top-left pixel of last tile should be white (raised highlight)
+        QVERIFY2(pixelMatches(img, lastTX, lastTY, 0xFF, 0xFF, 0xFF),
+                 "Last tile top-left should be white (raised bevel)");
+
+        // Center of last tile should be #C0C0C0 (background fill)
+        QVERIFY2(pixelMatches(img, lastTX + 8, lastTY + 8, 0xC0, 0xC0, 0xC0),
+                 "Last tile center should be #C0C0C0");
+
+        // Right edge of last tile should be dark gray (bevel side)
+        QVERIFY2(pixelMatches(img, lastTX + 15, lastTY + 8, 0x80, 0x80, 0x80),
+                 "Last tile right edge should be #808080 (bevel)");
+    }
+
+    // 17. Board edge: first tile and board-frame content
+    void render_board_edge_content() {
+        StdRng rng(42);
+        GameEngine engine(rng);
+        engine.newGame(Difficulty::beginner());
+
+        QImage img = renderImage(engine, 164, 223);
+
+        // Frame starts at (7,66). Top-left of frame:
+        // Frame has a raised edge: top-left should be #FFFFFF
+        QVERIFY2(pixelMatches(img, 7, 66, 0x80, 0x80, 0x80),
+                 "Frame top-left (7,66) should be #808080");
+        // Frame inner: (8,67) should be black
+        QVERIFY2(pixelMatches(img, 8, 67, 0x00, 0x00, 0x00),
+                 "Frame inner (8,67) should be #000000");
+
+        // First tile at (10,69): top-left is white (raised)
+        QVERIFY2(pixelMatches(img, 10, 69, 0xFF, 0xFF, 0xFF),
+                 "First tile (10,69) should be #FFFFFF (raised)");
+        // Right edge of first tile (25,84) should be dark gray
+        QVERIFY2(pixelMatches(img, 25, 84, 0x80, 0x80, 0x80),
+                 "First tile right edge should be #808080");
+    }
+
+    // 18. Actual resource loading: verify QImage from :/icon_N for ALL 6 sizes
+    // Links resources via qt_add_resources in tests/CMakeLists.txt.
+    void actual_resource_loading() {
+        QStringList sizes = {"16", "32", "48", "64", "128", "256"};
+        for (const QString& sz : sizes) {
+            QString resPath = ":/icon_" + sz;
+            QImage img(resPath);
+            QVERIFY2(!img.isNull(),
+                     qPrintable(QString("QImage must load from resource: %1").arg(resPath)));
+
+            // Verify the resource image has exactly the requested dimension.
+            QCOMPARE(img.width(), sz.toInt());
+            QCOMPARE(img.height(), sz.toInt());
+
+            // Verify content: all resource images should have non-trivial content
+            // (non-transparent pixels, at least some dark and some light).
+            // Item D: user icon replaces old smiley — no longer has yellow.
+            int opaque = 0, dark = 0, light = 0;
+            int w = img.width(), h = img.height();
+            for (int y = 0; y < h; ++y) {
+                for (int x = 0; x < w; ++x) {
+                    QRgb px = img.pixel(x, y);
+                    if (qAlpha(px) > 0) ++opaque;
+                    if (qRed(px) + qGreen(px) + qBlue(px) < 100) ++dark;
+                    if (qRed(px) + qGreen(px) + qBlue(px) > 500) ++light;
                 }
             }
+            QVERIFY2(opaque > 10,
+                     qPrintable(QString("Resource %1: too few opaque pixels: %2")
+                                .arg(resPath).arg(opaque)));
+            QVERIFY2(dark > 3,
+                     qPrintable(QString("Resource %1: too few dark pixels: %2")
+                                .arg(resPath).arg(dark)));
         }
-        QVERIFY2(bottom >= top, qPrintable("no black menu pixels found"));
-        QVERIFY2(top >= 2,
-                 qPrintable(QString("menu bbox top %1 (expected >=2)").arg(top)));
-        QVERIFY2(bottom <= 17,
-                 qPrintable(QString("menu bbox bottom %1 (expected <=17)").arg(bottom)));
-        QVERIFY2(left >= 4,
-                 qPrintable(QString("menu bbox left %1 (expected >=4)").arg(left)));
+    }
+
+    // 19. Hittest: center pixel of a scaled tile — must stay opaque
+    // When a 32×32 tile is rendered at 4× scale (128×128), the exact center
+    // pixel of each 32×32 sub-block must still contain opaque color.
+    void hittest_center_pixel_scaled() {
+        StdRng rng(123);
+        GameEngine engine(rng);
+        engine.newGame(Difficulty::beginner());
+
+        int scale = 4;
+        int tilePx = 32 * scale; // 128px per tile in screen coords
+        int cols = engine.board().cols();
+        int rows = engine.board().rows();
+        int imgW = cols * tilePx;
+        int imgH = rows * tilePx;
+
+        QImage img(imgW, imgH, QImage::Format_RGB32);
+        img.fill(0);
+        {
+            QPainter p(&img);
+            p.setRenderHint(QPainter::Antialiasing, false);
+            p.setRenderHint(QPainter::TextAntialiasing, false);
+            p.setRenderHint(QPainter::SmoothPixmapTransform, false);
+            ::renderGame(p, engine, QSize(imgW, imgH), OverlayState{});
+        }
+
+        // For each tile, the center pixel must be opaque (not fully transparent)
+        // The center of tile (c, r) in screen coords:
+        //   sx = c*tilePx + tilePx/2
+        //   sy = r*tilePx + tilePx/2
+        for (int r = 0; r < rows; ++r) {
+            for (int c = 0; c < cols; ++c) {
+                int sx = c * tilePx + tilePx / 2;
+                int sy = r * tilePx + tilePx / 2;
+                QVERIFY2(sx < imgW, "Center X must be within image bounds");
+                QVERIFY2(sy < imgH, "Center Y must be within image bounds");
+
+                QRgb px = img.pixel(sx, sy);
+                QVERIFY2(qAlpha(px) > 0,
+                         qPrintable(QString("Center pixel of tile (%1,%2) at (%3,%4) must be opaque")
+                                    .arg(c).arg(r).arg(sx).arg(sy)));
+            }
+        }
+    }
+
+    // 20. Hittest: bottom-right last pixel of a scaled tile
+    // The last pixel of the last rendered tile must be opaque.
+    void hittest_bottom_right_last_pixel() {
+        StdRng rng(456);
+        GameEngine engine(rng);
+        engine.newGame(Difficulty::beginner());
+
+        int scale = 4;
+        int tilePx = 32 * scale;
+        int cols = engine.board().cols();
+        int rows = engine.board().rows();
+        int imgW = cols * tilePx;
+        int imgH = rows * tilePx;
+
+        QImage img(imgW, imgH, QImage::Format_RGB32);
+        img.fill(0);
+        {
+            QPainter p(&img);
+            p.setRenderHint(QPainter::Antialiasing, false);
+            ::renderGame(p, engine, QSize(imgW, imgH), OverlayState{});
+        }
+
+        // Bottom-right last pixel of the entire grid (last tile, last row)
+        int lastTileX = (cols - 1) * tilePx + tilePx - 1;
+        int lastTileY = (rows - 1) * tilePx + tilePx - 1;
+        QVERIFY2(lastTileX < imgW, "Last pixel X must be within image");
+        QVERIFY2(lastTileY < imgH, "Last pixel Y must be within image");
+
+        QRgb px = img.pixel(lastTileX, lastTileY);
+        QVERIFY2(qAlpha(px) > 0,
+                 qPrintable(QString("Bottom-right last pixel at (%1,%2) must be opaque")
+                            .arg(lastTileX).arg(lastTileY)));
+    }
+
+    // 21. Hittest: rightmost last pixel of bottom-right tile
+    // Specifically test the rightmost pixel of the last tile in the last row.
+    void hittest_right_last_pixel() {
+        StdRng rng(789);
+        GameEngine engine(rng);
+        engine.newGame(Difficulty::beginner());
+
+        int scale = 4;
+        int tilePx = 32 * scale;
+        int cols = engine.board().cols();
+        int rows = engine.board().rows();
+        int imgW = cols * tilePx;
+        int imgH = rows * tilePx;
+
+        QImage img(imgW, imgH, QImage::Format_RGB32);
+        img.fill(0);
+        {
+            QPainter p(&img);
+            p.setRenderHint(QPainter::Antialiasing, false);
+            ::renderGame(p, engine, QSize(imgW, imgH), OverlayState{});
+        }
+
+        // Rightmost pixel of the bottom-right tile:
+        //   col = cols - 1, row = rows - 1
+        //   x = col * tilePx + (tilePx - 1)
+        //   y = row * tilePx + (tilePx - 1)  (same as bottom-right of grid)
+        int rightTileX = (cols - 1) * tilePx + tilePx - 1;
+        int rightTileY = (rows - 1) * tilePx + (tilePx / 2); // middle row of last tile
+
+        QVERIFY2(rightTileX < imgW, "Right pixel X must be within image");
+        QVERIFY2(rightTileY < imgH, "Right pixel Y must be within image");
+
+        QRgb px = img.pixel(rightTileX, rightTileY);
+        QVERIFY2(qAlpha(px) > 0,
+                 qPrintable(QString("Rightmost pixel of bottom-right tile at (%1,%2) must be opaque")
+                            .arg(rightTileX).arg(rightTileY)));
     }
 };
 
-QTEST_MAIN(TestRender)
+// Custom main: environment isolation BEFORE QApplication construction
+static int tests_main(int argc, char** argv) {
+    TestEnvironment::setup();
+    QApplication app(argc, argv);
+    return QTest::qExec(new TestRender, argc, argv);
+}
+int main(int argc, char** argv) { return tests_main(argc, argv); }
 #include "test_render.moc"

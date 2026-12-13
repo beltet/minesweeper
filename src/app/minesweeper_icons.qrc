@@ -1,0 +1,17 @@
+<RCC>
+    <qresource prefix="/">
+        <file alias="icon_16">icons/icon_16.png</file>
+        <file alias="icon_32">icons/icon_32.png</file>
+        <file alias="icon_48">icons/icon_48.png</file>
+        <file alias="icon_64">icons/icon_64.png</file>
+        <file alias="icon_128">icons/icon_128.png</file>
+        <file alias="icon_256">icons/icon_256.png</file>
+        <!-- Item D: User-provided icon from docs/minesweeper.png, generated size variants in icons/ -->
+        <file alias="user_16">icons/icon_16.png</file>
+        <file alias="user_32">icons/icon_32.png</file>
+        <file alias="user_48">icons/icon_48.png</file>
+        <file alias="user_64">icons/icon_64.png</file>
+        <file alias="user_128">icons/icon_128.png</file>
+        <file alias="user_256">icons/icon_256.png</file>
+    </qresource>
+</RCC>

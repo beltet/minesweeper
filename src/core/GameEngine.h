@@ -25,6 +25,7 @@ public:
 
     int elapsedSeconds() const;   // clamped 0..999
     void setElapsedSeconds(int seconds);  // clamp 0..999; no-op in Ready; preserved in Won/Lost
+    void finalizeElapsed(int seconds);  // clamp 0..999; set even in terminal state (Won/Lost); one-shot per game
     int minesRemaining() const;   // can be negative
     bool isFacePressed() const;
     void setFacePressed(bool pressed);
@@ -38,4 +39,5 @@ private:
     bool allowQuestion_ = true;
     int elapsed_ = 0;
     bool facePressed_ = false;
+    bool finalizationDone_ = false;  // one-shot guard per game
 };
